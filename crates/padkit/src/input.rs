@@ -1,0 +1,188 @@
+//! Reads the Steam Controller through SDL3's gamepad API, the same on both
+//! platforms. SDL's HIDAPI driver for the 2026 controller ("Triton", USB
+//! dongle or Bluetooth LE) turns the controller's own mouse/keyboard
+//! emulation off while open.
+
+use padkit_core::{InputFrame, Touch};
+use sdl3_sys::everything::*;
+use std::ffi::CStr;
+use std::ptr;
+
+/// SDL buttons by layout name. SDL names the grips itself: R4 = right
+/// paddle 1, L4 = left paddle 1, R5 = right paddle 2, L5 = left paddle 2.
+/// Its mapping puts the left pad's click on TOUCHPAD and the right pad's
+/// on MISC2.
+const BUTTONS: [(&str, SDL_GamepadButton); 22] = [
+    ("A", SDL_GAMEPAD_BUTTON_SOUTH),
+    ("B", SDL_GAMEPAD_BUTTON_EAST),
+    ("X", SDL_GAMEPAD_BUTTON_WEST),
+    ("Y", SDL_GAMEPAD_BUTTON_NORTH),
+    ("LB", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
+    ("RB", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER),
+    ("View", SDL_GAMEPAD_BUTTON_BACK),
+    ("Menu", SDL_GAMEPAD_BUTTON_START),
+    ("LS", SDL_GAMEPAD_BUTTON_LEFT_STICK),
+    ("RS", SDL_GAMEPAD_BUTTON_RIGHT_STICK),
+    ("Steam", SDL_GAMEPAD_BUTTON_GUIDE),
+    ("QAM", SDL_GAMEPAD_BUTTON_MISC1),
+    ("R4", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1),
+    ("L4", SDL_GAMEPAD_BUTTON_LEFT_PADDLE1),
+    ("R5", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2),
+    ("L5", SDL_GAMEPAD_BUTTON_LEFT_PADDLE2),
+    ("DUp", SDL_GAMEPAD_BUTTON_DPAD_UP),
+    ("DDown", SDL_GAMEPAD_BUTTON_DPAD_DOWN),
+    ("DLeft", SDL_GAMEPAD_BUTTON_DPAD_LEFT),
+    ("DRight", SDL_GAMEPAD_BUTTON_DPAD_RIGHT),
+    ("LPadClick", SDL_GAMEPAD_BUTTON_TOUCHPAD),
+    ("RPadClick", SDL_GAMEPAD_BUTTON_MISC2),
+];
+
+const AXES: [(&str, SDL_GamepadAxis); 6] = [
+    ("LX", SDL_GAMEPAD_AXIS_LEFTX),
+    ("LY", SDL_GAMEPAD_AXIS_LEFTY),
+    ("RX", SDL_GAMEPAD_AXIS_RIGHTX),
+    ("RY", SDL_GAMEPAD_AXIS_RIGHTY),
+    ("LT", SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
+    ("RT", SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
+];
+
+pub enum Change {
+    Connected(String),
+    Disconnected,
+}
+
+pub struct Input {
+    gamepad: *mut SDL_Gamepad,
+    ready: bool,
+    /// Gamepad events seen; the accelerometer streams, so this keeps rising
+    /// while reports reach this process.
+    pub events: u64,
+}
+
+fn cstr(p: *const std::ffi::c_char) -> String {
+    if p.is_null() {
+        return "?".into();
+    }
+    unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+}
+
+impl Input {
+    pub fn new() -> Input {
+        Input { gamepad: ptr::null_mut(), ready: false, events: 0 }
+    }
+
+    pub fn start(&mut self) -> Result<(), String> {
+        unsafe {
+            SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1".as_ptr());
+            SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAM, c"1".as_ptr());
+            if !SDL_Init(SDL_INIT_GAMEPAD) {
+                return Err(format!("SDL_Init failed: {}", cstr(SDL_GetError())));
+            }
+        }
+        self.ready = true;
+        Ok(())
+    }
+
+    pub fn stop(&mut self) {
+        unsafe {
+            if !self.gamepad.is_null() {
+                SDL_CloseGamepad(self.gamepad);
+                self.gamepad = ptr::null_mut();
+            }
+            if self.ready {
+                SDL_Quit();
+                self.ready = false;
+            }
+        }
+    }
+
+    pub fn connected(&self) -> bool {
+        !self.gamepad.is_null()
+    }
+
+    /// Handles connects and disconnects.
+    pub fn pump(&mut self) -> Option<Change> {
+        let mut change = None;
+        unsafe {
+            let mut e: SDL_Event = std::mem::zeroed();
+            while SDL_PollEvent(&mut e) {
+                let t = SDL_EventType(e.r#type);
+                if t == SDL_EVENT_GAMEPAD_ADDED {
+                    if self.gamepad.is_null() {
+                        let g = SDL_OpenGamepad(e.gdevice.which);
+                        if !g.is_null() {
+                            self.gamepad = g;
+                            SDL_SetGamepadSensorEnabled(g, SDL_SENSOR_ACCEL, true);
+                            change = Some(Change::Connected(self.describe()));
+                        }
+                    }
+                } else if t == SDL_EVENT_GAMEPAD_REMOVED {
+                    if !self.gamepad.is_null() && SDL_GetGamepadID(self.gamepad) == e.gdevice.which {
+                        SDL_CloseGamepad(self.gamepad);
+                        self.gamepad = ptr::null_mut();
+                        change = Some(Change::Disconnected);
+                    }
+                } else if t.0 >= SDL_EVENT_GAMEPAD_AXIS_MOTION.0 && t.0 < SDL_EVENT_FINGER_DOWN.0 {
+                    self.events += 1;
+                }
+            }
+        }
+        change
+    }
+
+    pub fn frame(&self) -> InputFrame {
+        let mut f = InputFrame::default();
+        let g = self.gamepad;
+        if g.is_null() {
+            return f;
+        }
+        unsafe {
+            for (name, b) in BUTTONS {
+                if SDL_GetGamepadButton(g, b) {
+                    f.buttons.insert(name.into());
+                }
+            }
+            for (name, a) in AXES {
+                let v = SDL_GetGamepadAxis(g, a) as f64;
+                let n = if name.ends_with('T') { (v / 32767.0).max(0.0) } else { (v / 32767.0).max(-1.0) };
+                f.axes.insert(name.into(), n);
+            }
+            let pads = SDL_GetNumGamepadTouchpads(g).min(2);
+            for pad in 0..pads {
+                let (mut down, mut x, mut y, mut p) = (false, 0f32, 0f32, 0f32);
+                if SDL_GetGamepadTouchpadFinger(g, pad, 0, &mut down, &mut x, &mut y, &mut p) && down {
+                    f.touches[pad as usize] = Some(Touch::new(x as f64, y as f64));
+                }
+            }
+        }
+        f
+    }
+
+    /// The game's rumble, on the controller's haptics.
+    pub fn rumble(&self, low: u16, high: u16, ms: u32) {
+        if !self.gamepad.is_null() {
+            unsafe {
+                SDL_RumbleGamepad(self.gamepad, low, high, ms);
+            }
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        let g = self.gamepad;
+        if g.is_null() {
+            return "no controller".into();
+        }
+        unsafe {
+            let name = cstr(SDL_GetGamepadName(g));
+            let conn = match SDL_GetGamepadConnectionState(g) {
+                SDL_JOYSTICK_CONNECTION_WIRED => "wired/dongle",
+                SDL_JOYSTICK_CONNECTION_WIRELESS => "wireless",
+                _ => "unknown link",
+            };
+            let mut pct: i32 = -1;
+            SDL_GetGamepadPowerInfo(g, &mut pct);
+            let battery = if pct >= 0 { format!(", battery {pct}%") } else { String::new() };
+            format!("{name} [{:04x}:{:04x}, {conn}{battery}]", SDL_GetGamepadVendor(g), SDL_GetGamepadProduct(g))
+        }
+    }
+}

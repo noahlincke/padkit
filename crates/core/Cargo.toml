@@ -1,0 +1,9 @@
+[package]
+name = "padkit-core"
+description = "The platform-free part of padkit: layout loading, the layer engine, the ring, profile matching."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true

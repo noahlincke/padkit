@@ -1,0 +1,377 @@
+{
+  "_readme": "Steam Controller layout for PadForge, applied by padforge.ps1 apply. Rows read 'output': 'input' (or a list of inputs, any of which fires it). Outputs: Key.<name>, Mouse.<Left|Right|Middle|Back|Forward|X|Y|Scroll>, or a PadForge Xbox target (ButtonA, DPadUp, LeftTrigger...). Join outputs with + for a key combo. Inputs: A B X Y LB RB View Menu LS RS Steam QAM L4 R4 L5 R5 DUp DDown DLeft DRight LT RT, sticks LX LY RX RY (prefix - or + for one direction), pads RPadX RPadY RPadClick RPadTap LPadX LPadY LPadClick LPadTap. 'use' pulls in a named block from 'blocks'. A layer is held with 'hold', or engaged by 'activators'.",
+  "_scheme": "The same in every profile but Gamepad. Hold Steam: system (LT left click, RT right click, windows, Alt+Tab, arrows, media). L5/R5 below apply in the game profiles only, not Desktop. Hold R4: numbers (Tekken order: X Y A B = 1-4, D-pad clockwise from up = 5-8, LB RB = 9 0, View Menu = - =). Hold L4: the game's menus, by meaning (X bags, Y character, B map, A chat/Enter, D-pad up skills, right talents, down quests, left social). L5: Escape. R5: Shift, held. The right pad is the mouse and the left pad scrolls everywhere. While a grip layer is held the sticks and triggers keep working; the face buttons, D-pad and bumpers do only the layer's job.",
+  "controllerGuid": "b44507d2-f8ad-aa9f-5dd6-eee0e4c8ac16",
+  "slots": { "kbm": 0, "pad": 1 },
+  "app": {
+    "PollingRateHz": 500,
+    "EnableAutoProfileSwitching": true,
+    "EnableShiftLayerFlyout": true,
+    "EnableMenuOverlay": true,
+    "EnableExternalControl": true
+  },
+  "touchpads": {
+    "_note": "0 is the left pad, 1 the right. Taps on the right pad click; a short window keeps a real pad press from also counting as a tap.",
+    "0": { "MouseMomentum": true, "PointerResponse": "Trackpad", "MouseJitterReduction": true, "EnableSwipeHaptics": true },
+    "1": {
+      "Enabled": true,
+      "Mode": "InBoxOnly",
+      "EnableTaps": true,
+      "TapTimeWindowMs": 160,
+      "TapMaxMotion": 0.03,
+      "MouseMomentum": true,
+      "PointerResponse": "Trackpad",
+      "MouseJitterReduction": true,
+      "EnableSwipeHaptics": true
+    }
+  },
+  "keyboard": {
+    "_note": "Tap Steam opens the on-screen keyboard; holding Steam is the Steam layer instead.",
+    "OpenDescriptor": "Gamepad ButtonGuide",
+    "OpenPress": "ShortPress",
+    "OpenPressMs": 300
+  },
+  "blocks": {
+    "xbox": {
+      "ButtonA": "A", "ButtonB": "B", "ButtonX": "X", "ButtonY": "Y",
+      "LeftShoulder": "LB", "RightShoulder": "RB",
+      "ButtonBack": "View", "ButtonStart": "Menu", "ButtonShare": "QAM",
+      "LeftThumbButton": "LS", "RightThumbButton": "RS",
+      "DPadUp": "DUp", "DPadDown": "DDown", "DPadLeft": "DLeft", "DPadRight": "DRight",
+      "LeftTrigger": "LT", "RightTrigger": "RT",
+      "LeftThumbAxisX": "LX", "LeftThumbAxisY": "LY",
+      "RightThumbAxisX": "RX", "RightThumbAxisY": "RY"
+    },
+    "keepMoving": {
+      "_note": "Gamepad rows that stay live while a grip layer is held.",
+      "LeftThumbAxisX": "LX", "LeftThumbAxisY": "LY",
+      "RightThumbAxisX": "RX", "RightThumbAxisY": "RY",
+      "LeftTrigger": "LT", "RightTrigger": "RT",
+      "LeftThumbButton": "LS", "RightThumbButton": "RS"
+    },
+    "padMouse": {
+      "Mouse.X": "RPadX",
+      "Mouse.Y": "RPadY",
+      "Mouse.Left": ["RPadClick", "RPadTap"],
+      "Mouse.Scroll": "LPadY"
+    },
+    "grips": { "Key.Esc": "L5", "Key.Shift": "R5" },
+    "wasd": { "Key.W": "-LY", "Key.S": "+LY", "Key.A": "-LX", "Key.D": "+LX" },
+    "steamLayer": {
+      "_note": "Held Steam. Steam Input's desktop chords plus window navigation. The gamepad is silent while it is held. RB or LB opens the window switcher (see the Switcher layer).",
+      "use": ["padMouse"],
+      "Mouse.Left": ["LT", "RPadClick", "RPadTap"],
+      "Mouse.Right": "RT",
+      "Key.Win+Key.Tab": "Menu",
+      "Key.Win": "View",
+      "Key.Win+Key.D": "QAM",
+      "Key.Enter": "A",
+      "Key.Esc": "B",
+      "Key.Backspace": "X",
+      "Key.Space": "Y",
+      "Key.Up": "DUp", "Key.Down": "DDown", "Key.Left": "DLeft", "Key.Right": "DRight",
+      "Key.BrowserBack": "L4",
+      "Key.BrowserForward": "R4",
+      "Key.VolumeUp": "-RY",
+      "Key.VolumeDown": "+RY",
+      "Key.MediaPlayPause": "RS"
+    },
+    "switcherLayer": {
+      "_note": "Alt+Tab the usual way: Alt stays down while Steam is held, each RB tap is Tab, each LB tap Shift+Tab, and letting go of Steam picks the window.",
+      "Key.Alt": "Steam",
+      "Key.Tab": ["RB", "LB"],
+      "Key.Shift": "LB"
+    },
+    "numbersLayer": {
+      "use": ["padMouse"],
+      "Key.1": "X", "Key.2": "Y", "Key.3": "A", "Key.4": "B",
+      "Key.5": "DUp", "Key.6": "DRight", "Key.7": "DDown", "Key.8": "DLeft",
+      "Key.9": "LB", "Key.0": "RB",
+      "Key.Minus": "View", "Key.Equals": "Menu",
+      "Key.Esc": "L5", "Key.Shift": "R5"
+    },
+    "menusDesktop": {
+      "_note": "L4 on the desktop: editing and browser tabs.",
+      "use": ["padMouse"],
+      "Key.Enter": "A",
+      "Key.Ctrl+Key.C": "X",
+      "Key.Ctrl+Key.V": "Y",
+      "Key.Ctrl+Key.Z": "B",
+      "Key.Ctrl+Key.T": "DUp",
+      "Key.Ctrl+Key.W": "DDown",
+      "Key.Ctrl+Key.Shift+Key.Tab": "DLeft",
+      "Key.Ctrl+Key.Tab": "DRight",
+      "Key.Esc": "L5", "Key.Shift": "R5"
+    },
+    "menusWow": {
+      "_note": "L4 in WoW: bags, character, map, chat, spellbook, talents, quest log, social, group finder, reputation.",
+      "use": ["padMouse"],
+      "Key.Enter": "A",
+      "Key.B": "X",
+      "Key.C": "Y",
+      "Key.M": "B",
+      "Key.P": "DUp",
+      "Key.N": "DRight",
+      "Key.L": "DDown",
+      "Key.O": "DLeft",
+      "Key.I": "LB",
+      "Key.U": "RB",
+      "Key.Esc": "L5", "Key.Shift": "R5"
+    },
+    "menusArpg": {
+      "_note": "L4 in ARPGs. Keys shared by PoE, Diablo IV and Last Epoch where they agree: inventory I, character C, map M, skills S, passives P, quests J, overlay map Tab; U and G are PoE's world map and atlas.",
+      "use": ["padMouse"],
+      "Key.Enter": "A",
+      "Key.I": "X",
+      "Key.C": "Y",
+      "Key.M": "B",
+      "Key.S": "DUp",
+      "Key.P": "DRight",
+      "Key.J": "DDown",
+      "Key.Tab": "DLeft",
+      "Key.U": "LB",
+      "Key.G": "RB",
+      "Key.Esc": "L5", "Key.Shift": "R5"
+    },
+    "itemsDota": {
+      "_note": "R4 in Dota: item slots where Numbers keeps 1-6 (X Y A B = slots 1-4, LB RB = 5-6), so the right thumb picks an item while the left keeps walking. RT and the pad still click to confirm a target.",
+      "use": ["padMouse"],
+      "Mouse.Left": ["RT", "RPadClick", "RPadTap"],
+      "Mouse.Right": "LT",
+      "Key.Z": "X", "Key.X": "Y", "Key.C": "A", "Key.V": "B",
+      "Key.B": "LB", "Key.N": "RB",
+      "Key.Esc": "L5", "Key.Shift": "R5"
+    },
+    "menusDota": {
+      "_note": "L4 in Dota: level up an ability (Ctrl + its key, on the same buttons as the ability), chat on A, View toggles the camera lock (F11, bound by dota-autoexec.cfg).",
+      "use": ["padMouse"],
+      "Mouse.Left": ["RT", "RPadClick", "RPadTap"],
+      "Key.Enter": "A",
+      "Key.Ctrl+Key.Q": "X", "Key.Ctrl+Key.W": "Y", "Key.Ctrl+Key.E": "B", "Key.Ctrl+Key.R": "RB",
+      "Key.Ctrl+Key.D": "LB",
+      "Key.F11": "View",
+      "Key.Esc": "L5", "Key.Shift": "R5"
+    },
+    "menusAion": {
+      "_note": "L4 in Aion 2. Common MMO keys; check them against Aion 2's key settings.",
+      "use": ["padMouse", "wasd"],
+      "Key.Enter": "A",
+      "Key.I": "X",
+      "Key.C": "Y",
+      "Key.M": "B",
+      "Key.K": "DUp",
+      "Key.N": "DRight",
+      "Key.J": "DDown",
+      "Key.O": "DLeft",
+      "Key.Esc": "L5", "Key.Shift": "R5"
+    }
+  },
+  "layerSets": {
+    "_note": "The layers every profile but Gamepad shares; 'menus' names the block L4 uses.",
+    "standard": [
+      { "name": "Steam", "hold": "Steam", "holdAlsoFires": true, "kbm": { "use": ["steamLayer"] }, "pad": {} },
+      {
+        "name": "Switcher",
+        "activators": [
+          { "input": "RB", "mode": "Toggle", "host": "Steam", "autoCancelMs": 400, "alsoFire": true },
+          { "input": "LB", "mode": "Toggle", "host": "Steam", "autoCancelMs": 400, "alsoFire": true }
+        ],
+        "inheritUnmapped": true,
+        "kbm": { "use": ["switcherLayer"] }
+      },
+      { "name": "Numbers", "hold": "R4", "kbm": { "use": ["numbersLayer"] }, "pad": { "use": ["keepMoving"] } },
+      { "name": "Menus", "hold": "L4", "kbm": { "use": ["$menus"] }, "pad": { "use": ["keepMoving"] } }
+    ]
+  },
+  "mac": {
+    "_readme": "Read by padmac (home/dot_local/share/macos/padmac), which runs this same layout on the Mac; padforge.ps1 ignores this section and every macApps list. 'blocks' lays rows over the blocks above, by output: a key replaces that row, null drops it. Mac outputs: Key.Cmd (Key.Win is Cmd too, Key.Alt is Option), media keys, and Mac.MissionControl, Mac.ShowDesktop, Mac.AppWindows, Mac.Keyboard (Accessibility Keyboard). A profile's macApps lists bundle ids or .app paths; Wine games also match their Windows 'games' path. The pad slot drives a virtual Xbox Wireless Controller when padmac is allowed to make one (settings.virtualPad; README).",
+    "settings": { "padMouseSpeed": 1100, "padMouseAccel": 1.2, "scrollSpeed": 900, "naturalScroll": true, "triggerThreshold": 0.35, "panel": true, "panelDelayMs": 350, "virtualPad": true },
+    "blocks": {
+      "steamLayer": {
+        "_note": "Mac system navigation: Menu Mission Control, View Spotlight, QAM show desktop, L4/R4 back/forward.",
+        "Key.Win+Key.Tab": null, "Mac.MissionControl": "Menu",
+        "Key.Win": null, "Key.Cmd+Key.Space": "View",
+        "Key.Win+Key.D": null, "Mac.ShowDesktop": "QAM",
+        "Key.BrowserBack": null, "Key.Cmd+Key.LeftBracket": "L4",
+        "Key.BrowserForward": null, "Key.Cmd+Key.RightBracket": "R4"
+      },
+      "switcherLayer": {
+        "_note": "Cmd+Tab: Cmd stays down while Steam is held.",
+        "Key.Alt": null, "Key.Cmd": "Steam"
+      },
+      "menusDesktop": {
+        "_note": "Command instead of Control for editing and tabs; Control+Tab still switches tabs.",
+        "Key.Ctrl+Key.C": null, "Key.Cmd+Key.C": "X",
+        "Key.Ctrl+Key.V": null, "Key.Cmd+Key.V": "Y",
+        "Key.Ctrl+Key.Z": null, "Key.Cmd+Key.Z": "B",
+        "Key.Ctrl+Key.T": null, "Key.Cmd+Key.T": "DUp",
+        "Key.Ctrl+Key.W": null, "Key.Cmd+Key.W": "DDown"
+      }
+    },
+    "profiles": [
+      {
+        "name": "PoE1 Mac",
+        "_note": "Native Path of Exile has no controller support on the Mac, so this plays it like the console version with mouse and keyboard. Mac profiles are matched before the shared ones, so this wins over ARPG. The left stick puts the pointer on a ring around the character and holds the middle mouse button (put the Move skill on PoE's middle-mouse skill slot); the right stick aims without walking. The right pad stays a mouse for inventory and stash. A attacks or interacts where the pointer is, X Y B RB RT are Q W E R T, hold LT for the second bar (A right click, Ctrl+Q..T). D-pad left, up, right, down and LB are flasks 1-5. LS Alt (item labels), RS X (weapon swap), View Tab (map), Menu Esc. L4 menus, R4 numbers, L5 Esc, R5 Shift (attack in place) as in ARPG.",
+        "macApps": ["com.GGG.PathOfExile"],
+        "ring": { "move": "L", "moveKey": "Mouse.Middle", "moveRadius": 0.2, "aim": "R", "aimRadius": [0.08, 0.38], "center": [0.5, 0.45] },
+        "kbm": {
+          "use": ["padMouse", "grips"],
+          "Mouse.Left": ["A", "RPadClick", "RPadTap"],
+          "Key.Q": "X", "Key.W": "Y", "Key.E": "B", "Key.R": "RB", "Key.T": "RT",
+          "Key.1": "DLeft", "Key.2": "DUp", "Key.3": "DRight", "Key.4": "DDown", "Key.5": "LB",
+          "Key.Alt": "LS", "Key.X": "RS", "Key.Tab": "View", "Key.Esc": ["Menu", "L5"]
+        },
+        "pad": {},
+        "layerSet": "standard",
+        "menus": "menusArpg",
+        "layers": [
+          {
+            "name": "Skills 2",
+            "hold": "LT",
+            "inheritUnmapped": true,
+            "kbm": {
+              "Mouse.Right": "A",
+              "Key.Ctrl+Key.Q": "X", "Key.Ctrl+Key.W": "Y", "Key.Ctrl+Key.E": "B", "Key.Ctrl+Key.R": "RB", "Key.Ctrl+Key.T": "RT"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "profiles": [
+    {
+      "name": "Desktop",
+      "default": true,
+      "_note": "The fallback for anything unlinked, so it stays safe for games: the full Xbox pad, plus only the pad mouse, which fires only while a thumb is on a pad. Triggers and grips stay pure gamepad; Steam + LT/RT click, Steam + B is Escape.",
+      "kbm": { "use": ["padMouse"] },
+      "pad": { "use": ["xbox"] },
+      "layerSet": "standard",
+      "menus": "menusDesktop"
+    },
+    {
+      "name": "PoE1",
+      "rename": ["ARPG", "PoE/ARPG"],
+      "_note": "Path of Exile 1 played with the mouse: trackpad pointer and click-to-move, grips Esc/Shift, Menus on L4 and Numbers on R4.",
+      "games": [
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile\\PathOfExileSteam.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile\\PathOfExile_x64Steam.exe",
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\Path of Exile\\PathOfExileSteam.exe",
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\Path of Exile\\PathOfExile_x64Steam.exe"
+      ],
+      "macApps": [ "com.GGG.PathOfExile" ],
+      "kbm": { "use": ["padMouse", "grips"] },
+      "pad": { "use": ["xbox"] },
+      "layerSet": "standard",
+      "menus": "menusArpg"
+    },
+    {
+      "name": "ARPG Pad",
+      "_note": "ARPGs with their own controller support (PoE2, Diablo IV, Last Epoch): a pure Xbox pad, so the game never sees a mouse or keyboard. The four grips are the D-pad so the left thumb stays on the stick: L4 left, R4 right, L5 up, R5 down. Only the Steam layer.",
+      "games": [
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2\\PathOfExileSteam.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2\\PathOfExile_x64Steam.exe",
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\Path of Exile 2\\PathOfExileSteam.exe",
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\Path of Exile 2\\PathOfExile_x64Steam.exe",
+        "C:\\Program Files (x86)\\Diablo IV\\Diablo IV.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Last Epoch\\Last Epoch.exe"
+      ],
+      "macApps": [ "org.lincke.winetaster.game.2694490" ],
+      "kbm": {},
+      "pad": {
+        "use": ["xbox"],
+        "DPadLeft": ["DLeft", "L4"], "DPadRight": ["DRight", "R4"],
+        "DPadUp": ["DUp", "L5"], "DPadDown": ["DDown", "R5"]
+      },
+      "layers": [
+        {
+          "name": "Steam",
+          "hold": "Steam",
+          "kbm": { "use": ["steamLayer"] },
+          "pad": {}
+        }
+      ]
+    },
+    {
+      "name": "Dota 2",
+      "_note": "Dota 2 with mouse and keyboard and the left thumb never leaving the stick. padring (padring.ps1) runs the 'ring': the left stick puts the pointer on a circle around the hero and re-sends right click every moveRepeatMs, because Dota moves on clicks, not on a held button; the right stick points without walking (aim a spell, then RT). After an ability or item key, move clicks wait holdOffMs or until a left click or Escape, so they can't cancel the targeting. Needs the camera locked to the hero (dota-autoexec.cfg). X Y B RB = Q W E R, A D, LB F; RT left click, LT right click; LS Alt (ping), RS T (TP). Hold R4: items (X Y A B LB RB = slots 1-6). Hold L4: level up (Ctrl + the ability's button), A chat. L5 Esc, R5 Shift held (queue). D-pad left/up/right/down = items 1-4 for when you stand still. The pad slot carries only the sticks, for padring.",
+      "games": [
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\dota 2 beta\\game\\bin\\win64\\dota2.exe",
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\dota 2 beta\\game\\bin\\win64\\dota2.exe"
+      ],
+      "ring": {
+        "move": "L", "moveKey": "Mouse.Right", "moveRepeatMs": 110, "moveRadius": 0.16,
+        "aim": "R", "aimRadius": [0.06, 0.4], "center": [0.5, 0.47], "deadzone": 0.22,
+        "holdOffKeys": ["Q", "W", "E", "R", "D", "F", "Z", "X", "C", "V", "B", "N", "T"], "holdOffMs": 900
+      },
+      "kbm": {
+        "use": ["padMouse", "grips"],
+        "Mouse.Left": ["RT", "RPadClick", "RPadTap"],
+        "Mouse.Right": "LT",
+        "Key.Q": "X", "Key.W": "Y", "Key.E": "B", "Key.R": "RB", "Key.D": "A", "Key.F": "LB",
+        "Key.Alt": "LS", "Key.T": "RS",
+        "Key.Z": "DLeft", "Key.X": "DUp", "Key.C": "DRight", "Key.V": "DDown",
+        "Key.F1": "View", "Key.Esc": ["Menu", "L5"]
+      },
+      "pad": { "LeftThumbAxisX": "LX", "LeftThumbAxisY": "LY", "RightThumbAxisX": "RX", "RightThumbAxisY": "RY" },
+      "layers": [
+        { "name": "Steam", "hold": "Steam", "holdAlsoFires": true, "kbm": { "use": ["steamLayer"] }, "pad": {} },
+        {
+          "name": "Switcher",
+          "activators": [
+            { "input": "RB", "mode": "Toggle", "host": "Steam", "autoCancelMs": 400, "alsoFire": true },
+            { "input": "LB", "mode": "Toggle", "host": "Steam", "autoCancelMs": 400, "alsoFire": true }
+          ],
+          "inheritUnmapped": true,
+          "kbm": { "use": ["switcherLayer"] }
+        },
+        { "name": "Items", "hold": "R4", "kbm": { "use": ["itemsDota"] }, "pad": { "use": ["keepMoving"] } },
+        { "name": "Menus", "hold": "L4", "kbm": { "use": ["menusDota"] }, "pad": { "use": ["keepMoving"] } }
+      ]
+    },
+    {
+      "name": "WoW Forever",
+      "games": [ "C:\\Program Files (x86)\\World of Warcraft\\_forever_\\Wow.exe" ],
+      "macApps": [ "/Applications/World of Warcraft/_forever_/World of Warcraft.app" ],
+      "kbm": { "use": ["padMouse", "grips"] },
+      "pad": { "use": ["xbox"] },
+      "layerSet": "standard",
+      "menus": "menusWow"
+    },
+    {
+      "name": "Gamepad",
+      "rename": ["FFXVI"],
+      "_note": "Gamepad-only games: no trackpad mouse, trigger clicks or grip keys, so the game never sees a mouse or keyboard and never flips its prompts. Only the Steam layer.",
+      "games": [
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\FINAL FANTASY XVI\\ffxvi.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY XVI\\ffxvi.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\ForzaHorizon6\\forzahorizon6.exe",
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\STAR WARS Galactic Racer\\SWGR.exe",
+        "D:\\Windows_SteamLibrary\\steamapps\\common\\STAR WARS Galactic Racer\\Griffin\\Binaries\\Win64\\SWGR-Win64-Shipping.exe"
+      ],
+      "kbm": {},
+      "pad": { "use": ["xbox"] },
+      "layers": [ { "name": "Steam", "hold": "Steam", "kbm": { "use": ["steamLayer"] }, "pad": {} } ]
+    },
+    {
+      "name": "Aion 2",
+      "_note": "Keyboard and mouse only (no controller mode). Face buttons 1-4 and D-pad 5-8 without holding R4, since Aion lives on its hotbar.",
+      "games": [ "C:\\Program Files (x86)\\Steam\\steamapps\\common\\AION2\\Aion2\\Binaries\\Win64\\AION2.exe" ],
+      "kbm": {
+        "use": ["padMouse", "grips", "wasd"],
+        "Mouse.Left": ["RPadClick", "RPadTap", "RT"],
+        "Mouse.Right": "LT",
+        "Key.1": "X", "Key.2": "Y", "Key.3": "A", "Key.4": "B",
+        "Key.5": "DUp", "Key.6": "DRight", "Key.7": "DDown", "Key.8": "DLeft",
+        "Key.Tab": "LB", "Key.Space": "RB",
+        "Key.M": "View", "Key.I": "Menu"
+      },
+      "pad": {},
+      "layerSet": "standard",
+      "menus": "menusAion",
+      "layerExtras": {
+        "Numbers": { "use": ["wasd"], "Mouse.Left": ["RPadClick", "RPadTap", "RT"], "Mouse.Right": "LT" },
+        "Menus": { "Mouse.Left": ["RPadClick", "RPadTap", "RT"], "Mouse.Right": "LT" }
+      }
+    }
+  ]
+}
