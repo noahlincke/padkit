@@ -68,14 +68,16 @@ if ($Uninstall) {
 
 # Build.
 if (-not $NoBuild) {
-    $cargo = Get-Command cargo -ErrorAction SilentlyContinue
-    if (-not $cargo) { $cargo = Get-Item (Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe') -ErrorAction SilentlyContinue }
-    if (-not $cargo) { throw 'cargo not found: install Rust (winget install Rustlang.Rustup), or pass -NoBuild with a built target\release.' }
+    $found = Get-Command cargo -ErrorAction SilentlyContinue
+    $cargo = if ($found) { $found.Source } else { Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
+    if (-not (Test-Path $cargo)) { throw 'cargo not found: install Rust (winget install Rustlang.Rustup), or pass -NoBuild with a built target\release.' }
     Push-Location $repo
+    # cargo reports progress on stderr, which PowerShell 5.1 would turn into errors.
+    $ErrorActionPreference = 'Continue'
     try {
-        & $cargo.Source build --release -p padkit
+        & $cargo build --release -p padkit 2>&1 | ForEach-Object { "$_" }
         if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
-    } finally { Pop-Location }
+    } finally { Pop-Location; $ErrorActionPreference = 'Stop' }
 }
 $built = Join-Path $repo 'target\release\padkit.exe'
 $sdl = Join-Path $repo 'vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin\SDL3.dll'
@@ -89,6 +91,7 @@ if (-not (Test-Path $layout)) {
     Copy-Item $src $layout
     "layout: copied $src to $layout"
 }
+$env:PATH = (Split-Path $sdl) + ';' + $env:PATH   # SDL3.dll for the built exe
 & $built check --layout $layout
 if ($LASTEXITCODE -ne 0) { throw "$layout has errors; fix them before installing" }
 
