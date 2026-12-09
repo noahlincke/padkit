@@ -31,8 +31,18 @@ $task = 'padkit'
 $hidhide = 'C:\Program Files\Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe'
 $padforgeExe = Join-Path $env:LOCALAPPDATA 'Programs\PadForge\PadForge.exe'
 
+# Runs a program; its stderr is shown as text, not turned into a PowerShell error.
+function Invoke-Native {
+    $ErrorActionPreference = 'Continue'
+    $cmd = $args[0]
+    $rest = @($args | Select-Object -Skip 1)
+    & $cmd @rest 2>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.ErrorRecord]) { "$($_.TargetObject)" } else { "$_" }
+    }
+}
+
 function Stop-Agent {
-    if (Test-Path $exe) { & $exe quit 2>$null | Out-Null }
+    if (Test-Path $exe) { Invoke-Native $exe quit | Out-Null }
     for ($i = 0; $i -lt 20 -and (Get-Process padkit -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
     Get-Process padkit -ErrorAction SilentlyContinue | Stop-Process -Force
 }
@@ -50,7 +60,7 @@ function Invoke-Elevated([string[]]$lines) {
 
 function Test-HidHideRegistered([string]$path) {
     if (-not (Test-Path $hidhide)) { return $true }
-    $apps = & $hidhide --app-list 2>$null
+    $apps = Invoke-Native $hidhide --app-list
     [bool]($apps | Where-Object { $_ -match [regex]::Escape($path) })
 }
 
@@ -72,12 +82,10 @@ if (-not $NoBuild) {
     $cargo = if ($found) { $found.Source } else { Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
     if (-not (Test-Path $cargo)) { throw 'cargo not found: install Rust (winget install Rustlang.Rustup), or pass -NoBuild with a built target\release.' }
     Push-Location $repo
-    # cargo reports progress on stderr, which PowerShell 5.1 would turn into errors.
-    $ErrorActionPreference = 'Continue'
     try {
-        & $cargo build --release -p padkit 2>&1 | ForEach-Object { "$_" }
+        Invoke-Native $cargo build --release -p padkit
         if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
-    } finally { Pop-Location; $ErrorActionPreference = 'Stop' }
+    } finally { Pop-Location }
 }
 $built = Join-Path $repo 'target\release\padkit.exe'
 $sdl = Join-Path $repo 'vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin\SDL3.dll'
@@ -92,7 +100,7 @@ if (-not (Test-Path $layout)) {
     "layout: copied $src to $layout"
 }
 $env:PATH = (Split-Path $sdl) + ';' + $env:PATH   # SDL3.dll for the built exe
-& $built check --layout $layout
+Invoke-Native $built check --layout $layout
 if ($LASTEXITCODE -ne 0) { throw "$layout has errors; fix them before installing" }
 
 # Install the binary (the running agent holds it open).
@@ -122,6 +130,6 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 $null = Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force
 Start-ScheduledTask -TaskName $task
-for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Milliseconds 200; & $exe ping 2>$null | Out-Null; if ($LASTEXITCODE -eq 0) { break } }
+for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Milliseconds 200; Invoke-Native $exe ping | Out-Null; if ($LASTEXITCODE -eq 0) { break } }
 ''
-& $exe status
+Invoke-Native $exe status

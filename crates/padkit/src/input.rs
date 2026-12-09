@@ -66,6 +66,44 @@ fn cstr(p: *const std::ffi::c_char) -> String {
     unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
 }
 
+const VALVE: u16 = 0x28de;
+
+/// Every joystick SDL can see, for `padkit devices`. Starts its own SDL, so
+/// it works with or without a running agent.
+pub fn list_devices() -> Result<String, String> {
+    let mut input = Input::new();
+    input.start()?;
+    let mut out = String::new();
+    unsafe {
+        // Devices arrive as events during the first pumps.
+        for _ in 0..50 {
+            SDL_PumpEvents();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let mut n = 0;
+        let ids = SDL_GetJoysticks(&mut n);
+        for i in 0..n.max(0) as usize {
+            let id = *ids.add(i);
+            let kind = if SDL_IsGamepad(id) { "gamepad" } else { "joystick" };
+            out += &format!(
+                "{:04x}:{:04x}  {kind}  {}  {}\n",
+                SDL_GetJoystickVendorForID(id),
+                SDL_GetJoystickProductForID(id),
+                cstr(SDL_GetJoystickNameForID(id)),
+                cstr(SDL_GetJoystickPathForID(id)),
+            );
+        }
+        if !ids.is_null() {
+            SDL_free(ids.cast());
+        }
+        if n == 0 {
+            out += "no controllers: is it on, and (Windows) is padkit allowed in HidHide?\n";
+        }
+    }
+    input.stop();
+    Ok(out)
+}
+
 impl Input {
     pub fn new() -> Input {
         Input { gamepad: ptr::null_mut(), ready: false, events: 0 }
@@ -75,6 +113,9 @@ impl Input {
         unsafe {
             SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1".as_ptr());
             SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAM, c"1".as_ptr());
+            // Our own virtual pad comes back as an input; never read it.
+            #[cfg(windows)]
+            SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, c"0x045e/0x028e".as_ptr());
             if !SDL_Init(SDL_INIT_GAMEPAD) {
                 return Err(format!("SDL_Init failed: {}", cstr(SDL_GetError())));
             }
@@ -108,6 +149,13 @@ impl Input {
             while SDL_PollEvent(&mut e) {
                 let t = SDL_EventType(e.r#type);
                 if t == SDL_EVENT_GAMEPAD_ADDED {
+                    // A Steam Controller wins over whatever pad was opened first.
+                    let valve = SDL_GetGamepadVendorForID(e.gdevice.which) == VALVE;
+                    let replace = !self.gamepad.is_null() && valve && SDL_GetGamepadVendor(self.gamepad) != VALVE;
+                    if replace {
+                        SDL_CloseGamepad(self.gamepad);
+                        self.gamepad = ptr::null_mut();
+                    }
                     if self.gamepad.is_null() {
                         let g = SDL_OpenGamepad(e.gdevice.which);
                         if !g.is_null() {

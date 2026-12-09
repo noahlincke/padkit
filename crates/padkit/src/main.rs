@@ -57,6 +57,7 @@ const USAGE: &str = "padkit: the Steam Controller from one layout file, on macOS
   padkit agent [--layout FILE] [--log FILE] [--dry-run]   run the mapper
   padkit check [--layout FILE]      resolve the layout for both platforms
   padkit show [PROFILE] [--layout FILE]   a profile's rows, layers and ring
+  padkit devices                    the controllers SDL can see
 
   talking to a running agent:
   padkit status | monitor | reload | release | quit
@@ -101,6 +102,7 @@ fn main() {
         }
         "check" => check(&layout),
         "show" => show(&layout, arg.as_deref()),
+        "devices" => input::list_devices().map(|s| print!("{s}")),
         "status" | "monitor" | "reload" | "apply" | "release" | "quit" | "ping" => control::send(&cmd),
         "profile" => control::send(&match arg {
             Some(a) => format!("profile {a}"),
