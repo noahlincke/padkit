@@ -24,6 +24,15 @@ mod windows;
 #[cfg(target_os = "macos")]
 mod macos;
 
+/// Lines for `padkit check` and an agent-less `padkit status`: grants this
+/// process lacks and anything else on the machine that gets in the way.
+pub fn diagnostics() -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    return macos::diagnostics();
+    #[cfg(not(target_os = "macos"))]
+    return vec![];
+}
+
 pub fn new(live: bool) -> Box<dyn Backend> {
     #[cfg(windows)]
     return Box::new(windows::Windows::new(live));

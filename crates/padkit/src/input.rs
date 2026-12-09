@@ -116,6 +116,8 @@ impl Input {
             // Our own virtual pad comes back as an input; never read it.
             #[cfg(windows)]
             SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, c"0x045e/0x028e".as_ptr());
+            #[cfg(target_os = "macos")]
+            SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, c"0x045e/0x0b13".as_ptr());
             if !SDL_Init(SDL_INIT_GAMEPAD) {
                 return Err(format!("SDL_Init failed: {}", cstr(SDL_GetError())));
             }

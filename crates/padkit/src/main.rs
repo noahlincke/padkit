@@ -103,7 +103,12 @@ fn main() {
         "check" => check(&layout),
         "show" => show(&layout, arg.as_deref()),
         "devices" => input::list_devices().map(|s| print!("{s}")),
-        "status" | "monitor" | "reload" | "apply" | "release" | "quit" | "ping" => control::send(&cmd),
+        "status" => control::send(&cmd).map_err(|e| {
+            let mut lines = vec![e, format!("layout: {}", layout.display())];
+            lines.extend(platform::diagnostics());
+            lines.join("\n")
+        }),
+        "monitor" | "reload" | "apply" | "release" | "quit" | "ping" => control::send(&cmd),
         "profile" => control::send(&match arg {
             Some(a) => format!("profile {a}"),
             None => "profile".into(),
@@ -136,6 +141,9 @@ fn check(path: &PathBuf) -> Result<(), String> {
                 failed = true;
             }
         }
+    }
+    for d in platform::diagnostics() {
+        println!("{d}");
     }
     if failed {
         Err(format!("{} has errors", path.display()))
