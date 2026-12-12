@@ -19,6 +19,9 @@ pub enum Part {
     SquarePad(f32, f32, f32),
 }
 
+/// A control, where its middle is, and its shape.
+pub type Placement = (Control, f32, f32, Part);
+
 pub struct Model {
     pub name: &'static str,
     /// USB vendor and product ids it is picked for; none is any other.
@@ -28,7 +31,7 @@ pub struct Model {
     half: fn(&mut Pen),
     screen: Option<Vec2>,
     /// In order: the ones behind the body first.
-    pub parts: &'static [(Control, f32, f32, Part)],
+    pub parts: &'static [Placement],
     behind: usize,
 }
 
@@ -55,11 +58,57 @@ macro_rules! top {
     };
 }
 macro_rules! parts {
-    ($top:expr, [$($back:expr),* $(,)?], [$($front:expr),* $(,)?]) => {{
-        const T: [(Control, f32, f32, Part); 4] = $top;
-        &[T[0], T[1], T[2], T[3], $($back,)* $($front,)*]
+    ($top:expr, $back:expr, $front:expr) => {{
+        const N: usize = 4 + $back.len() + $front.len();
+        const ALL: [Placement; N] = join(&[&$top, &$back, &$front]);
+        &ALL
     }};
 }
+const fn join<const N: usize>(lists: &[&[Placement]]) -> [Placement; N] {
+    let mut all = [(A, 0.0, 0.0, Round(0.0)); N];
+    let (mut n, mut l) = (0, 0);
+    while l < lists.len() {
+        let mut i = 0;
+        while i < lists[l].len() {
+            all[n] = lists[l][i];
+            (n, i) = (n + 1, i + 1);
+        }
+        l += 1;
+    }
+    all
+}
+
+const NONE: [Placement; 0] = [];
+/// Four buttons on the back, behind the body.
+const BACK_4: [Placement; 4] = [
+    (L4, -76.0, 78.0, Bar(6.0, 15.0, 22.0)),
+    (R4, 76.0, 78.0, Bar(6.0, 15.0, -22.0)),
+    (L5, -48.0, 68.0, Bar(6.0, 13.0, 12.0)),
+    (R5, 48.0, 68.0, Bar(6.0, 13.0, -12.0)),
+];
+#[rustfmt::skip]
+const XBOX_FRONT: [Placement; 11] = [
+    (LeftStick, -76.0, -28.0, Stick(21.0)), (DPad, -38.0, 24.0, Cross(21.0)), (RightStick, 38.0, 24.0, Stick(21.0)),
+    (Y, 78.0, -47.0, Round(9.5)), (X, 60.0, -29.0, Round(9.5)), (B, 96.0, -29.0, Round(9.5)), (A, 78.0, -11.0, Round(9.5)),
+    (View, -20.0, -29.0, Round(5.5)), (Menu, 20.0, -29.0, Round(5.5)), (Share, 0.0, -12.0, Bar(6.0, 3.5, 0.0)), (Guide, 0.0, -54.0, Round(11.0)),
+];
+#[rustfmt::skip]
+const EIGHTBITDO_PRO: [Placement; 10] = [
+    (DPad, -92.0, -30.0, Cross(21.0)), (LeftStick, -45.0, 20.0, Stick(21.0)), (RightStick, 45.0, 20.0, Stick(21.0)),
+    (Y, 92.0, -48.0, Round(9.5)), (X, 74.0, -30.0, Round(9.5)), (B, 110.0, -30.0, Round(9.5)), (A, 92.0, -12.0, Round(9.5)),
+    (View, -24.0, -36.0, Bar(7.0, 4.0, 0.0)), (Menu, 24.0, -36.0, Bar(7.0, 4.0, 0.0)), (Guide, 0.0, -10.0, Round(8.0)),
+];
+/// Two buttons beside the bumpers (L4, R4) and two on the back (L5, R5).
+#[rustfmt::skip]
+const ULTIMATE_2: &[Placement] = parts!(top!(82.0, -82.0, 6.0), [
+    (L4, -38.0, -76.0, Bar(10.0, 7.0, 0.0)), (R4, 38.0, -76.0, Bar(10.0, 7.0, 0.0)),
+    (L5, -76.0, 78.0, Bar(6.0, 15.0, 22.0)), (R5, 76.0, 78.0, Bar(6.0, 15.0, -22.0)),
+], NO_SHARE_FRONT);
+/// The Xbox one without Share.
+#[rustfmt::skip]
+const NO_SHARE_FRONT: [Placement; 10] = [
+    XBOX_FRONT[0], XBOX_FRONT[1], XBOX_FRONT[2], XBOX_FRONT[3], XBOX_FRONT[4], XBOX_FRONT[5], XBOX_FRONT[6], XBOX_FRONT[7], XBOX_FRONT[8], XBOX_FRONT[10],
+];
 
 #[rustfmt::skip]
 pub static MODELS: &[Model] = &[
@@ -116,7 +165,7 @@ pub static MODELS: &[Model] = &[
     },
     Model {
         name: "DualSense", ids: &[(0x054C, 0x0CE6)], legend: Legend::PlayStation, screen: None, behind: 4, half: sony,
-        parts: parts!(top!(91.0, -76.0, 5.0), [], [
+        parts: parts!(top!(91.0, -76.0, 5.0), NONE, [
             (DPad, -92.0, -30.0, Cross(21.0)), (LeftStick, -45.0, 20.0, Stick(21.0)), (RightStick, 45.0, 20.0, Stick(21.0)),
             (Y, 92.0, -48.0, Round(9.5)), (X, 74.0, -30.0, Round(9.5)), (B, 110.0, -30.0, Round(9.5)), (A, 92.0, -12.0, Round(9.5)),
             (RightPad, 0.0, -42.0, SquarePad(46.0, 23.0, 0.0)), (View, -59.0, -57.0, Bar(3.0, 6.0, 10.0)), (Menu, 59.0, -57.0, Bar(3.0, 6.0, -10.0)),
@@ -134,7 +183,7 @@ pub static MODELS: &[Model] = &[
     },
     Model {
         name: "DualShock 4", ids: &[(0x054C, 0x05C4), (0x054C, 0x09CC), (0x054C, 0x0BA0)], legend: Legend::PlayStation, screen: None, behind: 4, half: sony,
-        parts: parts!(top!(91.0, -76.0, 5.0), [], [
+        parts: parts!(top!(91.0, -76.0, 5.0), NONE, [
             (DPad, -92.0, -30.0, Cross(21.0)), (LeftStick, -45.0, 20.0, Stick(21.0)), (RightStick, 45.0, 20.0, Stick(21.0)),
             (Y, 92.0, -48.0, Round(9.5)), (X, 74.0, -30.0, Round(9.5)), (B, 110.0, -30.0, Round(9.5)), (A, 92.0, -12.0, Round(9.5)),
             (RightPad, 0.0, -40.0, SquarePad(40.0, 22.0, 0.0)), (View, -52.0, -56.0, Bar(3.0, 6.0, 0.0)), (Menu, 52.0, -56.0, Bar(3.0, 6.0, 0.0)), (Guide, 0.0, 22.0, Round(8.0)),
@@ -147,7 +196,7 @@ pub static MODELS: &[Model] = &[
                 .curve((136.0, -16.0), (152.0, 44.0), (147.0, 84.0)).curve((142.0, 112.0), (116.0, 115.0), (103.0, 95.0))
                 .curve((90.0, 74.0), (80.0, 56.0), (54.0, 55.0)).to(0.0, 55.0);
         },
-        parts: parts!(top!(80.0, -82.0, 6.0), [], [
+        parts: parts!(top!(80.0, -82.0, 6.0), NONE, [
             (LeftStick, -80.0, -27.0, Stick(21.0)), (DPad, -41.0, 22.0, Cross(21.0)), (RightStick, 41.0, 22.0, Stick(21.0)),
             (Y, 82.0, -46.0, Round(9.5)), (X, 64.0, -28.0, Round(9.5)), (B, 100.0, -28.0, Round(9.5)), (A, 82.0, -10.0, Round(9.5)),
             (View, -32.0, -53.0, Round(5.0)), (Menu, 32.0, -53.0, Round(5.0)), (Share, -20.0, -30.0, Bar(4.5, 4.5, 0.0)), (Guide, 20.0, -30.0, Round(6.0)),
@@ -155,22 +204,45 @@ pub static MODELS: &[Model] = &[
     },
     Model {
         name: "Xbox Elite", ids: &[(0x045E, 0x02E3), (0x045E, 0x0B00), (0x045E, 0x0B05), (0x045E, 0x0B22)], legend: Legend::Elite, screen: None, behind: 8, half: xbox,
-        parts: parts!(top!(82.0, -82.0, 6.0), [
-            (L4, -76.0, 78.0, Bar(6.0, 15.0, 22.0)), (R4, 76.0, 78.0, Bar(6.0, 15.0, -22.0)),
-            (L5, -48.0, 68.0, Bar(6.0, 13.0, 12.0)), (R5, 48.0, 68.0, Bar(6.0, 13.0, -12.0)),
-        ], [
+        parts: parts!(top!(82.0, -82.0, 6.0), BACK_4, [
             (LeftStick, -76.0, -28.0, Stick(21.0)), (DPad, -38.0, 24.0, Cross(21.0)), (RightStick, 38.0, 24.0, Stick(21.0)),
             (Y, 78.0, -47.0, Round(9.5)), (X, 60.0, -29.0, Round(9.5)), (B, 96.0, -29.0, Round(9.5)), (A, 78.0, -11.0, Round(9.5)),
             (View, -20.0, -29.0, Round(5.5)), (Menu, 20.0, -29.0, Round(5.5)), (Guide, 0.0, -54.0, Round(11.0)),
         ]),
     },
     Model {
+        name: "8BitDo Ultimate 2", ids: &[(0x2DC8, 0x6012)], legend: Legend::Xbox, screen: None, behind: 8, half: xbox, parts: ULTIMATE_2,
+    },
+    Model {
+        // The Switch version: the same with Nintendo's letters.
+        name: "8BitDo Ultimate 2 Bluetooth", ids: &[(0x2DC8, 0x6011)], legend: Legend::Nintendo, screen: None, behind: 8, half: xbox, parts: ULTIMATE_2,
+    },
+    Model {
+        name: "8BitDo Ultimate 2C", ids: &[(0x2DC8, 0x301B), (0x2DC8, 0x301C), (0x2DC8, 0x301D)], legend: Legend::Xbox, screen: None, behind: 6, half: xbox,
+        parts: parts!(top!(82.0, -82.0, 6.0), [(L4, -38.0, -76.0, Bar(10.0, 7.0, 0.0)), (R4, 38.0, -76.0, Bar(10.0, 7.0, 0.0))], NO_SHARE_FRONT),
+    },
+    Model {
+        name: "8BitDo Pro 3", ids: &[(0x2DC8, 0x6009)], legend: Legend::Nintendo, screen: None, behind: 8, half: sony,
+        parts: parts!(top!(91.0, -76.0, 5.0), [
+            (L4, -44.0, -73.0, Bar(10.0, 7.0, 0.0)), (R4, 44.0, -73.0, Bar(10.0, 7.0, 0.0)),
+            (L5, -72.0, 58.0, Bar(13.0, 7.0, 24.0)), (R5, 72.0, 58.0, Bar(13.0, 7.0, -24.0)),
+        ], EIGHTBITDO_PRO),
+    },
+    Model {
+        name: "8BitDo Pro 2", ids: &[(0x2DC8, 0x6003), (0x2DC8, 0x6006)], legend: Legend::Nintendo, screen: None, behind: 6, half: sony,
+        parts: parts!(top!(91.0, -76.0, 5.0), [(L4, -72.0, 58.0, Bar(13.0, 7.0, 24.0)), (R4, 72.0, 58.0, Bar(13.0, 7.0, -24.0))], EIGHTBITDO_PRO),
+    },
+    Model {
+        name: "HORIPad for Steam", ids: &[(0x0F0D, 0x01AB), (0x0F0D, 0x0196)], legend: Legend::Steam, screen: None, behind: 8, half: xbox,
+        parts: parts!(top!(82.0, -82.0, 6.0), BACK_4, XBOX_FRONT),
+    },
+    Model {
+        name: "Flydigi Vader or Apex", ids: &[(0x37D7, 0x2401), (0x37D7, 0x2501), (0x37D7, 0x2502), (0x04B4, 0x2412)], legend: Legend::Xbox, screen: None, behind: 8, half: xbox,
+        parts: parts!(top!(82.0, -82.0, 6.0), BACK_4, NO_SHARE_FRONT),
+    },
+    Model {
         name: "Xbox Controller", ids: &[], legend: Legend::Xbox, screen: None, behind: 4, half: xbox,
-        parts: parts!(top!(82.0, -82.0, 6.0), [], [
-            (LeftStick, -76.0, -28.0, Stick(21.0)), (DPad, -38.0, 24.0, Cross(21.0)), (RightStick, 38.0, 24.0, Stick(21.0)),
-            (Y, 78.0, -47.0, Round(9.5)), (X, 60.0, -29.0, Round(9.5)), (B, 96.0, -29.0, Round(9.5)), (A, 78.0, -11.0, Round(9.5)),
-            (View, -20.0, -29.0, Round(5.5)), (Menu, 20.0, -29.0, Round(5.5)), (Share, 0.0, -12.0, Bar(6.0, 3.5, 0.0)), (Guide, 0.0, -54.0, Round(11.0)),
-        ]),
+        parts: parts!(top!(82.0, -82.0, 6.0), NONE, XBOX_FRONT),
     },
 ];
 
@@ -200,7 +272,9 @@ fn sony(p: &mut Pen) {
 pub fn index_of(vendor: u16, product: u16) -> usize {
     let exact = MODELS.iter().position(|m| m.ids.contains(&(vendor, product)));
     // A newer one from the same maker looks more like its siblings than like an Xbox pad.
-    let maker = || MODELS.iter().position(|m| vendor != 0x045E && m.ids.iter().any(|i| i.0 == vendor));
+    // 8BitDo and the rest make all shapes, so those get the Xbox one.
+    let family = [0x28DE, 0x054C, 0x057E].contains(&vendor);
+    let maker = || MODELS.iter().position(|m| family && m.ids.iter().any(|i| i.0 == vendor));
     exact.or_else(maker).unwrap_or(MODELS.len() - 1)
 }
 
@@ -339,7 +413,8 @@ impl Model {
                 PlayStation => "PS button",
                 Nintendo => "Home",
                 Steam => "Steam button",
-                _ => "Xbox button",
+                _ if self.name.starts_with("Xbox") => "Xbox button",
+                _ => "Home",
             }
             .into(),
             Share => match l {
@@ -678,6 +753,8 @@ mod tests {
         assert_eq!(name(0x054C, 0x0CE6), "DualSense");
         assert_eq!(name(0x057E, 0xFFFF), "Switch Pro Controller");
         assert_eq!(name(0x045E, 0x0B12), "Xbox Controller");
+        assert_eq!(name(0x2DC8, 0x6012), "8BitDo Ultimate 2");
+        assert_eq!(name(0x2DC8, 0xFFFF), "Xbox Controller");
         assert_eq!(name(0x1234, 0x5678), "Xbox Controller");
     }
 }

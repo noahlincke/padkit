@@ -4,6 +4,10 @@ A controller mapper presses keys and moves the mouse, and the permissions for
 that could also be used to record what you type and send it somewhere. padkit
 can't send anything, and you don't have to take its word for that.
 
+macOS 27.3 and later say so when you grant it: an app with "System & App
+Protection Override" could "Read, Change, Delete, and Export All Your Data". That
+is what the permission allows. This page is what stops the export.
+
 It has no accounts, telemetry, crash reports or update checks, and no code that
 uses the network. It never asks for Full Disk Access, Screen Recording, your
 location, the microphone or the camera. That is a promise; the rest of this page

@@ -1,8 +1,7 @@
-//! Reads the controller through SDL3's gamepad API, the same on both
-//! platforms: any controller SDL knows, or that controllers/mappings.txt
-//! teaches it. For Steam Controllers, SDL's HIDAPI driver for the 2026 controller ("Triton", USB
-//! dongle or Bluetooth LE) turns the controller's own mouse/keyboard
-//! emulation off while open.
+//! Reads the controller through SDL3's gamepad API, the same on every
+//! system: any controller SDL knows, or that controllers/mappings.txt
+//! teaches it. SDL's drivers also turn off a Steam Controller's own mouse and
+//! keyboard emulation while it is open.
 
 use padkit_core::{Control, InputFrame, Touch};
 use sdl3_sys::everything::*;

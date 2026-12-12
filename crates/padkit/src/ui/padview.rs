@@ -293,16 +293,16 @@ fn layer_bar(app: &mut App, ui: &mut Ui, profile: &Profile, i: usize, model: &Mo
 fn cap(model: &Model, c: Control) -> &'static str {
     match (model.glyph(c), c) {
         ("", Control::Guide) => {
-            if model.name.starts_with("Steam") {
+            if model.name.contains("Steam") {
                 "Steam"
-            } else if model.name.starts_with("Switch") {
-                "Home"
-            } else {
+            } else if model.name.starts_with("Xbox") {
                 "Xbox"
+            } else {
+                "Home"
             }
         }
         ("", Control::Share) => {
-            if model.name.starts_with("Steam") {
+            if model.name.contains("Steam") {
                 "···"
             } else if model.name.starts_with("Dual") {
                 "Mute"

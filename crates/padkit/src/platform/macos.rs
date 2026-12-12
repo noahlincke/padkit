@@ -1,4 +1,4 @@
-//! macOS: CGEvent keys, mouse and scroll (needs Accessibility), the front
+//! macOS: CGEvent keys, mouse and scroll (needs `control_pane`), the front
 //! app from NSWorkspace with a Wine game's Windows argv[0], a virtual Xbox
 //! Wireless Controller through IOHIDUserDevice, and the permission checks.
 
@@ -204,10 +204,54 @@ pub fn input_monitoring() -> bool {
     unsafe { CGPreflightListenEventAccess() }
 }
 
+/// Where System Settings lists the apps that may press keys. Apple keeps the
+/// permission (`AXIsProcessTrusted`) and renames its list.
+fn control_pane(macos: (u32, u32)) -> &'static str {
+    match macos {
+        (..=26, _) => "Accessibility",
+        (27, ..=2) => "Device Control and Data Access",
+        // There is an Accessibility list again, but only for screen readers
+        // and the like that Apple has approved.
+        _ => "System & App Protection Override",
+    }
+}
+
+/// This Mac's version: (27, 2).
+fn macos_version() -> (u32, u32) {
+    let mut buf = [0u8; 32];
+    let mut len = buf.len();
+    let name = c"kern.osproductversion".as_ptr();
+    let ok =
+        unsafe { libc::sysctlbyname(name, buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) } == 0;
+    let text = if ok { String::from_utf8_lossy(&buf[..len]).into_owned() } else { String::new() };
+    parse_version(&text)
+}
+
+/// One that can't be read counts as newer than any, so it gets the newest name.
+fn parse_version(text: &str) -> (u32, u32) {
+    let mut parts = text.trim_end_matches('\0').split('.').map(|n| n.parse().ok());
+    let major = parts.next().flatten().unwrap_or(u32::MAX);
+    (major, parts.next().flatten().unwrap_or(0))
+}
+
+/// What to do for the permission to press keys, on this macOS.
+fn control_help() -> String {
+    let version = macos_version();
+    let mut s = format!(
+        "turn padkit on under System Settings > Privacy & Security > {}, so it can press keys and move the pointer",
+        control_pane(version)
+    );
+    if version >= (27, 3) {
+        s += "; let it control your Mac rather than chosen apps, or it only works in those";
+    }
+    s
+}
+
 pub fn permission_summary() -> String {
     let g = |b: bool| if b { "granted" } else { "MISSING" };
     format!(
-        "permissions: Accessibility {}, post events {}, Input Monitoring {}",
+        "permissions: {} {}, post events {}, Input Monitoring {}",
+        control_pane(macos_version()),
         g(accessibility()),
         g(post_events()),
         g(input_monitoring())
@@ -218,7 +262,7 @@ pub fn permission_summary() -> String {
 fn permission_help() -> Vec<String> {
     let mut v = vec![];
     if !accessibility() || !post_events() {
-        v.push("turn padkit on under System Settings > Privacy & Security > Accessibility, so it can press keys and move the pointer".into());
+        v.push(control_help());
     }
     if !input_monitoring() {
         v.push("turn padkit on under System Settings > Privacy & Security > Input Monitoring, so it can read the controller".into());
@@ -654,7 +698,7 @@ impl Mac {
         let activity = live.then(|| unsafe {
             let info: Retained<AnyObject> = msg_send![class!(NSProcessInfo), processInfo];
             let reason: Retained<AnyObject> =
-                msg_send![class!(NSString), stringWithUTF8String: c"reading the Steam Controller".as_ptr()];
+                msg_send![class!(NSString), stringWithUTF8String: c"reading the controller".as_ptr()];
             // NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical
             let opts: u64 = (0x00FF_FFFF & !(1u64 << 20)) | 0xFF_0000_0000;
             let token: Retained<AnyObject> =
@@ -1000,7 +1044,7 @@ impl Mac {
 
     // Permissions
 
-    /// Accessibility first, then Input Monitoring once that is on, so two
+    /// Pressing keys first, then Input Monitoring once that is on, so two
     /// System Settings prompts never race. Checked once a second.
     fn ask_permissions(&mut self) {
         if !self.live || self.perm_step == 2 || self.perm_checked.elapsed() < Duration::from_secs(1) {
@@ -1008,7 +1052,7 @@ impl Mac {
         }
         self.perm_checked = Instant::now();
         // One dialog at a time: two at once cover each other. Posting events
-        // normally comes with Accessibility, but a running process may not see
+        // normally comes with the first one, but a running process may not see
         // that until it restarts (after step 1), so it is asked for last.
         let next = if !accessibility() {
             0
@@ -1026,7 +1070,7 @@ impl Mac {
         self.perm_step = next;
         match next {
             0 => {
-                crate::log("asking for Accessibility: System Settings > Privacy & Security > Accessibility, turn padkit on");
+                crate::log(&format!("asking to press keys: {}", control_help()));
                 unsafe {
                     let opts = CFDictionary::from_CFType_pairs(&[(
                         CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt).as_CFType(),
@@ -1036,7 +1080,7 @@ impl Mac {
                 }
             }
             3 => {
-                crate::log("asking to post events (part of Accessibility)");
+                crate::log("asking to post events (part of the same permission)");
                 unsafe { CGRequestPostEventAccess() };
             }
             1 => {
@@ -1246,6 +1290,19 @@ mod tests {
     use super::*;
     use crate::platform::seal;
 
+    #[test]
+    fn each_macos_names_its_own_list() {
+        let pane = |v: &str| control_pane(parse_version(v));
+        assert_eq!(pane("13.0"), "Accessibility");
+        assert_eq!(pane("26.4.1\0"), "Accessibility");
+        assert_eq!(pane("27.0"), "Device Control and Data Access");
+        assert_eq!(pane("27.2.1\0"), "Device Control and Data Access");
+        assert_eq!(pane("27.3\0"), "System & App Protection Override");
+        assert_eq!(pane("28.0"), "System & App Protection Override");
+        assert_eq!(pane(""), "System & App Protection Override", "unreadable");
+        assert_ne!(macos_version().0, u32::MAX, "this Mac's version can be read");
+    }
+
     /// Everything the agent asks of macOS, from inside the seal. It moves the
     /// pointer and flashes Mission Control, and its terminal needs the same
     /// permissions as padkit, so run it by hand:
@@ -1259,7 +1316,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "moves the pointer; needs Accessibility and Input Monitoring"]
+    #[ignore = "moves the pointer; needs padkit's permissions"]
     fn sealed_agent_works() {
         let mut input = crate::input::Input::new();
         let devices = openable_devices();

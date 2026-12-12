@@ -31,7 +31,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   if [ -x "$app/Contents/MacOS/padkit" ]; then "$app/Contents/MacOS/padkit" stop || true; fi
   rm -rf "$app" "$wrapper"
   echo "padkit is removed. Your layout is still at $layout."
-  echo "System Settings > Privacy & Security may still list it under Accessibility and Input Monitoring."
+  echo "System Settings > Privacy & Security may still list it: remove it there too, under Input Monitoring and where you let it press keys."
   exit
 fi
 

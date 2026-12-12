@@ -4,6 +4,7 @@ description = "Controller mapper for macOS, Windows and Linux: one layout file, 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+default-run = "padkit"
 
 [lib]
 name = "padkit_lib"

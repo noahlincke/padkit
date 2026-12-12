@@ -16,7 +16,10 @@ padkit reads controllers through SDL3, so any that SDL knows already works. Run
 2. Add it to [`controllers/mappings.txt`](controllers/mappings.txt). Grips are
    SDL's paddles: R4 is `paddle1`, L4 `paddle2`, R5 `paddle3`, L5 `paddle4`.
 3. Reinstall and try every button with `padkit monitor`.
-4. Open a pull request with the output of `padkit devices`, how it was connected
+4. If it needs raw access on Linux, as controllers with their own SDL driver do,
+   add its maker to [`60-padkit.rules`](packaging/linux/60-padkit.rules).
+5. Add it to the list in the [README](README.md#controllers).
+6. Open a pull request with the output of `padkit devices`, how it was connected
    and your system's version. Send the line to SDL too, so every game gets it.
 
 **The picture is of another controller.** Add a drawing to `MODELS` in
