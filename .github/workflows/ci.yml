@@ -83,7 +83,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - run: scripts/fetch-sdl3.sh
-      - run: echo "DYLD_FALLBACK_LIBRARY_PATH=$(echo $PWD/vendor/sdl3-macos/*)" >> "$GITHUB_ENV"
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: scripts/prove-offline.sh --build-only

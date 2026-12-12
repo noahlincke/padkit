@@ -20,6 +20,15 @@ fn main() {
         // The release has SDL beside the program; a build finds vendor's.
         println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN:$ORIGIN/../lib/padkit");
     }
+    if target.contains("apple") {
+        // Beside the program in padkit.app, and vendor/ from target/release.
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../../vendor/sdl3-macos/{SDL}");
+        // Tests run from deeper down; a release must not say where it was built.
+        if let (Ok("debug"), Ok(dir)) = (std::env::var("PROFILE").as_deref(), vendored.canonicalize()) {
+            println!("cargo:rustc-link-arg=-Wl,-rpath,{}", dir.display());
+        }
+    }
     if let Some(dir) = std::env::var_os("SDL3_LIB_DIR").map(PathBuf::from).or(vendored.canonicalize().ok()) {
         println!("cargo:rustc-link-search=native={}", dir.display());
     } else if target.contains("apple") {

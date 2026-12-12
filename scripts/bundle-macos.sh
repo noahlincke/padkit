@@ -16,10 +16,9 @@ cp "$bin" "$app/Contents/MacOS/padkit"
 cp "$sdl" "$app/Contents/Frameworks/libSDL3.dylib"
 cp "$repo/packaging/icons/padkit.icns" "$repo/LICENSE" "$app/Contents/Resources/"
 cp "$repo/crates/padkit/assets/Inter-LICENSE.txt" "$app/Contents/Resources/"
-install_name_tool -id @rpath/libSDL3.dylib "$app/Contents/Frameworks/libSDL3.dylib" 2>/dev/null
-# Each half of a universal program names SDL by itself.
-otool -L "$app/Contents/MacOS/padkit" | awk '/SDL3/ {print $1}' | sort -u | while read -r was; do
-  install_name_tool -change "$was" @executable_path/../Frameworks/libSDL3.dylib "$app/Contents/MacOS/padkit" 2>/dev/null
+# Only the SDL inside the app, not the one a build finds in vendor/.
+otool -l "$app/Contents/MacOS/padkit" | awk '/path .*vendor\/sdl3/ {print $2}' | sort -u | while read -r path; do
+  install_name_tool -delete_rpath "$path" "$app/Contents/MacOS/padkit" 2>/dev/null
 done
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)"

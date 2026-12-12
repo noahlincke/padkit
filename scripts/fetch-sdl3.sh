@@ -28,6 +28,9 @@ case "$(uname)" in
     mkdir -p "$out"
     cp -L "$tmp/dmg/SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/SDL3" "$out/libSDL3.dylib" || { hdiutil detach -quiet "$tmp/dmg"; exit 1; }
     hdiutil detach -quiet "$tmp/dmg"
+    # Found by its plain name, through the rpaths build.rs sets.
+    install_name_tool -id @rpath/libSDL3.dylib "$out/libSDL3.dylib" 2>/dev/null
+    codesign --force --sign - "$out/libSDL3.dylib" 2>/dev/null
     ;;
   Linux)
     out="$vendor/sdl3-linux/$version"
