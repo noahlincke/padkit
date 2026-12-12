@@ -13,6 +13,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 pub struct Agent {
     path: PathBuf,
+    /// Where the log goes, for the seal; None is the terminal.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    log_file: Option<PathBuf>,
+    sealed: bool,
     dry_run: bool,
     backend: Box<dyn Backend>,
     input: Input,
@@ -35,8 +39,10 @@ fn stamp(p: &PathBuf) -> Option<(SystemTime, u64)> {
 }
 
 impl Agent {
-    pub fn new(path: PathBuf, dry_run: bool) -> Agent {
+    pub fn new(path: PathBuf, log_file: Option<PathBuf>, dry_run: bool) -> Agent {
         Agent {
+            log_file,
+            sealed: false,
             backend: platform::new(!dry_run),
             path,
             dry_run,
@@ -64,6 +70,9 @@ impl Agent {
         let requests = control::serve().map_err(|e| format!("control channel: {e} (is another agent running?)"))?;
         let msg = self.reload();
         log(&msg);
+        // Before the controller opens, unless macOS still has to ask for its
+        // permissions, whose dialogs a sealed process may not get.
+        self.seal()?;
         self.input.start()?;
         self.input.pump();
 
@@ -108,6 +117,7 @@ impl Agent {
                 let (t, n) = events_at;
                 self.events_per_second = ((self.input.events - n) as f64 / now_i.duration_since(t).as_secs_f64()) as u64;
                 events_at = (now_i, self.input.events);
+                self.seal()?;
             }
             if now_i >= next_front {
                 next_front = now_i + Duration::from_millis(100);
@@ -127,6 +137,22 @@ impl Agent {
                 next = now_i;
             }
         }
+    }
+
+    /// Gives up the network, other programs and the home folder (macOS).
+    /// padkit does not run without it.
+    fn seal(&mut self) -> Result<(), String> {
+        if self.sealed || self.backend.permissions_pending() {
+            return Ok(());
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let log_file: Vec<&std::path::Path> = self.log_file.iter().map(|p| p.as_path()).collect();
+            platform::seal::seal(&[&self.path], &log_file).map_err(|e| format!("cannot seal padkit off from the network: {e}"))?;
+            log("sealed: the kernel now refuses padkit the network, other programs and your files");
+        }
+        self.sealed = true;
+        Ok(())
     }
 
     fn tick(&mut self, now: f64) {

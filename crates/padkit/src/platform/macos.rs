@@ -7,6 +7,7 @@
 //! does not see the engine's top layer, and an NSPanel needs AppKit's run
 //! loop driven every tick. `settings.panel` is ignored on the Mac for now.
 
+use super::wine_pad::{self, WinePad};
 use super::Backend;
 use block2::RcBlock;
 use core_foundation::array::CFArray;
@@ -86,6 +87,9 @@ extern "C" {
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
+    // Not in the headers. The alternative, running Mission Control.app, would
+    // need the seal to let padkit start programs.
+    fn CoreDockSendNotification(name: CFStringRef, unknown: i32) -> i32;
     fn AXIsProcessTrusted() -> bool;
     fn AXIsProcessTrustedWithOptions(opts: Ref) -> bool;
     static kAXTrustedCheckOptionPrompt: CFStringRef;
@@ -141,6 +145,7 @@ const OTHER_DOWN: u32 = 25;
 const OTHER_UP: u32 = 26;
 const OTHER_DRAGGED: u32 = 27;
 const CLICK_STATE: u32 = 1;
+const AUTOREPEAT: u32 = 8;
 const BUTTON_NUMBER: u32 = 3;
 const DELTA_X: u32 = 4;
 const DELTA_Y: u32 = 5;
@@ -447,12 +452,16 @@ pub struct Mac {
     source: Ref,
     key_count: BTreeMap<u16, u32>,
     mouse_down: BTreeSet<u32>,
+    /// The key that repeats while held, and when it next does.
+    repeat: Option<(u16, Instant)>,
     rest: (f64, f64),
     scroll_rest: (f64, f64),
     last_click: (u32, Instant, CGPoint, i64),
     front_frame: Option<(CGRect, Instant, i32)>,
     pad: Option<VPad>,
     pad_error: Option<String>,
+    /// Serves Wine games while there is no system-wide pad.
+    wine_pad: Option<WinePad>,
     warned: BTreeSet<String>,
     // Asking for permissions, one at a time.
     perm_step: u8,
@@ -491,12 +500,14 @@ impl Mac {
             source,
             key_count: BTreeMap::new(),
             mouse_down: BTreeSet::new(),
+            repeat: None,
             rest: (0.0, 0.0),
             scroll_rest: (0.0, 0.0),
             last_click: (u32::MAX, Instant::now(), CGPoint::default(), 0),
             front_frame: None,
             pad: None,
             pad_error: None,
+            wine_pad: None,
             warned: BTreeSet::new(),
             perm_step: u8::MAX,
             perm_checked: Instant::now() - Duration::from_secs(10),
@@ -561,14 +572,36 @@ impl Mac {
         }
     }
 
-    fn post_key(&self, code: u16, down: bool) {
+    fn post_key(&mut self, code: u16, down: bool) {
         if !self.live {
             return crate::log(&format!("key {code:#x} {}", if down { "down" } else { "up" }));
+        }
+        if down && modifier_flag(code).is_none() {
+            self.repeat = Some((code, Instant::now() + repeat_time(true)));
+        } else if self.repeat.is_some_and(|(c, _)| c == code) {
+            self.repeat = None;
         }
         unsafe {
             let e = CGEventCreateKeyboardEvent(self.source, code, down);
             if !e.is_null() && modifier_flag(code).is_some() {
                 CGEventSetType(e, FLAGS_CHANGED);
+            }
+            self.post(e);
+        }
+    }
+
+    /// macOS repeats held keys in the keyboard driver, so posted ones have to
+    /// repeat themselves: the last key pressed, at the user's own rate.
+    fn repeat_key(&mut self) {
+        let Some((code, at)) = self.repeat else { return };
+        if Instant::now() < at {
+            return;
+        }
+        self.repeat = Some((code, Instant::now() + repeat_time(false)));
+        unsafe {
+            let e = CGEventCreateKeyboardEvent(self.source, code, true);
+            if !e.is_null() {
+                CGEventSetIntegerValueField(e, AUTOREPEAT, 1);
             }
             self.post(e);
         }
@@ -778,11 +811,8 @@ impl Mac {
         if !self.live {
             return;
         }
-        let mc = "/System/Applications/Mission Control.app/Contents/MacOS/Mission Control";
-        let run = |args: &[&str]| {
-            if let Err(e) = std::process::Command::new(mc).args(args).spawn() {
-                crate::log(&format!("could not run Mission Control: {e}"));
-            }
+        let dock = |name: &'static str| unsafe {
+            CoreDockSendNotification(CFString::from_static_string(name).as_concrete_TypeRef(), 0);
         };
         let tap = |s: &mut Self, keys: &[&str]| {
             for k in keys {
@@ -793,9 +823,9 @@ impl Mac {
             }
         };
         match a {
-            "Mac.MissionControl" => run(&[]),
-            "Mac.ShowDesktop" => run(&["1"]),
-            "Mac.AppWindows" => run(&["2"]),
+            "Mac.MissionControl" => dock("com.apple.expose.awake"),
+            "Mac.ShowDesktop" => dock("com.apple.showdesktop.awake"),
+            "Mac.AppWindows" => dock("com.apple.expose.front.awake"),
             "Mac.Spotlight" => tap(self, &["Key.Cmd", "Key.Space"]),
             // The Accessibility Shortcut. With only "Accessibility Keyboard"
             // ticked under System Settings > Accessibility > Shortcut, it
@@ -814,10 +844,15 @@ impl Mac {
             return;
         }
         self.perm_checked = Instant::now();
-        let next = if !accessibility() || !post_events() {
+        // One dialog at a time: two at once cover each other. Posting events
+        // normally comes with Accessibility, but a running process may not see
+        // that until it restarts (after step 1), so it is asked for last.
+        let next = if !accessibility() {
             0
         } else if !input_monitoring() {
             1
+        } else if !post_events() && !self.asked_input_monitoring {
+            3
         } else {
             2
         };
@@ -835,10 +870,11 @@ impl Mac {
                         CFBoolean::true_value().as_CFType(),
                     )]);
                     AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef() as Ref);
-                    if !CGPreflightPostEventAccess() {
-                        CGRequestPostEventAccess();
-                    }
                 }
+            }
+            3 => {
+                crate::log("asking to post events (part of Accessibility)");
+                unsafe { CGRequestPostEventAccess() };
             }
             1 => {
                 crate::log("asking for Input Monitoring: System Settings > Privacy & Security > Input Monitoring, turn padkit on");
@@ -858,6 +894,19 @@ impl Mac {
             }
         }
     }
+}
+
+/// The keyboard settings' delay until a key repeats, or the time between
+/// repeats. "Off" is a very long delay.
+fn repeat_time(first: bool) -> Duration {
+    let s: f64 = unsafe {
+        if first {
+            msg_send![class!(NSEvent), keyRepeatDelay]
+        } else {
+            msg_send![class!(NSEvent), keyRepeatInterval]
+        }
+    };
+    Duration::from_secs_f64(if s.is_finite() { s.clamp(0.015, 86400.0) } else { 86400.0 })
 }
 
 fn front_app_object() -> Option<Retained<AnyObject>> {
@@ -894,14 +943,16 @@ impl Backend for Mac {
                 Output::Place { cx, cy, dx, dy } => self.place(*cx, *cy, *dx, *dy),
             }
         }
+        self.repeat_key();
     }
 
     fn release_everything(&mut self) {
         let keys: Vec<u16> = self.key_count.iter().filter(|(_, n)| **n > 0).map(|(c, _)| *c).collect();
         // Plain keys before modifiers.
-        for c in keys.iter().filter(|c| modifier_flag(**c).is_none()).chain(keys.iter().filter(|c| modifier_flag(**c).is_some())) {
-            self.key_count.insert(*c, 0);
-            self.post_key(*c, false);
+        let (modifiers, plain): (Vec<u16>, Vec<u16>) = keys.into_iter().partition(|c| modifier_flag(*c).is_some());
+        for c in plain.into_iter().chain(modifiers) {
+            self.key_count.insert(c, 0);
+            self.post_key(c, false);
         }
         let buttons: Vec<u32> = self.mouse_down.iter().copied().collect();
         for b in buttons {
@@ -931,6 +982,7 @@ impl Backend for Mac {
                 Ok(p) => {
                     self.pad = Some(p);
                     self.pad_error = None;
+                    self.wine_pad = None; // Wine sees the real one; two would double every input
                     crate::log("virtual pad: Xbox Wireless Controller (045E:0B13) created");
                 }
                 Err(e) => {
@@ -938,10 +990,19 @@ impl Backend for Mac {
                         crate::log(&format!("virtual pad unavailable: {e}"));
                     }
                     self.pad_error = Some(e);
+                    if self.wine_pad.is_none() {
+                        match WinePad::new(&wine_pad::socket_path()) {
+                            Ok(w) => self.wine_pad = Some(w),
+                            Err(e) => crate::log(&format!("Wine pad unavailable: {e}")),
+                        }
+                    }
                 }
             }
-        } else if !on && self.pad.take().is_some() {
-            crate::log("virtual pad removed");
+        } else if !on {
+            self.wine_pad = None;
+            if self.pad.take().is_some() {
+                crate::log("virtual pad removed");
+            }
         }
     }
 
@@ -949,10 +1010,22 @@ impl Backend for Mac {
         if let Some(p) = self.pad.as_mut() {
             p.send(state, false);
         }
+        if let Some(w) = self.wine_pad.as_mut() {
+            if w.send(state) {
+                crate::log(&format!("Wine pad: {} connected", w.connected()));
+            }
+        }
     }
 
     fn rumble(&mut self) -> Option<(u16, u16, u32)> {
+        if let Some(w) = self.wine_pad.as_mut() {
+            return w.rumble();
+        }
         self.pad.as_ref()?.rumble.lock().unwrap().take()
+    }
+
+    fn permissions_pending(&self) -> bool {
+        !accessibility() || !input_monitoring()
     }
 
     fn status(&self) -> Vec<String> {
@@ -961,6 +1034,19 @@ impl Backend for Mac {
             (None, Some(e)) => format!("virtual pad: unavailable: {e}"),
             (None, None) => "virtual pad: off".into(),
         }];
+        if let Some(w) = &self.wine_pad {
+            s.push(match w.connected() {
+                0 => "Wine pad: waiting for a Wine game (scripts/install-wine-pad.sh sets up a wrapper)".into(),
+                n => format!("Wine pad: connected to {n} Wine session{}", if n == 1 { "" } else { "s" }),
+            });
+        }
+        s.push(if super::seal::sealed(std::process::id() as i32) {
+            "network: blocked by the macOS kernel (padkit verify)".into()
+        } else if self.permissions_pending() {
+            "network: not blocked yet; padkit seals itself once macOS has granted its permissions".into()
+        } else {
+            "network: NOT BLOCKED (see the log)".into()
+        });
         s.push(permission_summary());
         s.extend(permission_help());
         if !input_monitoring() {

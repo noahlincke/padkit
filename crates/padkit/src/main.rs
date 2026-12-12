@@ -1,4 +1,4 @@
-//! padkit: the Steam Controller on macOS and Windows from one layout file.
+//! padkit: your controller on macOS and Windows from one layout file.
 
 mod agent;
 mod control;
@@ -8,7 +8,7 @@ mod platform;
 
 use padkit_core::{Layout, Platform};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 static LOG: Mutex<Option<std::fs::File>> = Mutex::new(None);
@@ -52,16 +52,17 @@ fn default_layout() -> PathBuf {
     PathBuf::from(home).join(".config").join("padkit").join("layout.json")
 }
 
-const USAGE: &str = "padkit: the Steam Controller from one layout file, on macOS and Windows.
+const USAGE: &str = "padkit: your controller from one layout file, on macOS and Windows.
 
   padkit agent [--layout FILE] [--log FILE] [--dry-run]   run the mapper
   padkit check [--layout FILE]      resolve the layout for both platforms
   padkit show [PROFILE] [--layout FILE]   a profile's rows, layers and ring
-  padkit devices                    the controllers SDL can see
+  padkit devices                    the controllers SDL can see, with their mappings
 
   talking to a running agent:
   padkit status | monitor | reload | release | quit
   padkit profile [NAME|auto]        show, pin, or unpin the profile
+  padkit verify                     ask the macOS kernel what the agent may not do
 
 The layout is ~/.config/padkit/layout.json unless --layout or $PADKIT_LAYOUT says otherwise.";
 
@@ -98,7 +99,7 @@ fn main() {
                     Err(e) => eprintln!("cannot open log {}: {e}", f.display()),
                 }
             }
-            agent::Agent::new(layout, dry_run).run()
+            agent::Agent::new(layout, log_file, dry_run).run()
         }
         "check" => check(&layout),
         "show" => show(&layout, arg.as_deref()),
@@ -108,6 +109,7 @@ fn main() {
             lines.extend(platform::diagnostics());
             lines.join("\n")
         }),
+        "verify" => verify(),
         "monitor" | "reload" | "apply" | "release" | "quit" | "ping" => control::send(&cmd),
         "profile" => control::send(&match arg {
             Some(a) => format!("profile {a}"),
@@ -121,7 +123,29 @@ fn main() {
     }
 }
 
-fn check(path: &PathBuf) -> Result<(), String> {
+/// The seal, as the kernel reports it for the running agent.
+#[cfg(target_os = "macos")]
+fn verify() -> Result<(), String> {
+    let pid = control::agent_pid()?;
+    println!("The macOS kernel's answers about the running agent (pid {pid}):");
+    let facts = platform::seal::facts(pid);
+    for (what, refused) in &facts {
+        println!("  {}  {what}", if *refused { "refused" } else { "ALLOWED" });
+    }
+    if facts.iter().all(|(_, refused)| *refused) {
+        println!("Sealed: padkit cannot reach the network. PRIVACY.md has the details and the limits.");
+        Ok(())
+    } else {
+        Err("Not sealed. 'padkit status' says why.".into())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn verify() -> Result<(), String> {
+    Err("padkit only seals itself on macOS so far; PRIVACY.md covers Windows".into())
+}
+
+fn check(path: &Path) -> Result<(), String> {
     let mut failed = false;
     for platform in [Platform::Windows, Platform::Mac] {
         match Layout::load(path, platform) {
@@ -152,7 +176,7 @@ fn check(path: &PathBuf) -> Result<(), String> {
     }
 }
 
-fn show(path: &PathBuf, profile: Option<&str>) -> Result<(), String> {
+fn show(path: &Path, profile: Option<&str>) -> Result<(), String> {
     let l = Layout::load(path, Platform::current()).map_err(|e| e.0)?;
     let p = match profile {
         Some(n) => l.profile(n).ok_or(format!("no profile '{n}'"))?,

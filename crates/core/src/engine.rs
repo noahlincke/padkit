@@ -388,6 +388,8 @@ impl Engine {
                     for input in &row.inputs {
                         let (name, sign) = names::split(input);
                         let mut v = 0.0;
+                        // A finger drags the content; a stick points where to go.
+                        let mut drags = s.natural_scroll;
                         if names::is_pad_axis(name) {
                             let step = steps[if name.starts_with('L') { 0 } else { 1 }];
                             let raw = if name.ends_with('X') { step.dx } else { step.dy };
@@ -407,8 +409,9 @@ impl Engine {
                             let mag = (a.abs() - s.stick_deadzone) / (1.0 - s.stick_deadzone);
                             let rate = if axis == "X" || axis == "Y" { s.stick_mouse_speed } else { s.scroll_speed };
                             v = a.signum() * mag * mag * rate * dt;
+                            drags = false;
                         }
-                        let v_scroll = if s.natural_scroll { v } else { -v };
+                        let v_scroll = if drags { v } else { -v };
                         match axis {
                             "X" => mv.0 += v,
                             "Y" => mv.1 += v,

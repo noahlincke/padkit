@@ -15,9 +15,10 @@
 #                                  local signing", made once in the login keychain
 #   ~/.local/bin/padkit            a wrapper that runs the binary inside the app
 #   ~/.config/padkit/layout.json   only if missing: copied from the padforge.json
-#                                  padmac reads, or the test layout
+#                                  padmac reads, or layouts/default.json
 #   LaunchAgent org.lincke.padkit  `padkit agent --log ~/Library/Logs/padkit.log` at login
-#   LaunchAgent org.lincke.padmac  stopped and disabled (both undone by --uninstall)
+#   LaunchAgent org.lincke.padmac  padkit's predecessor: if installed, stopped and
+#                                  disabled (both undone by --uninstall)
 #
 # The virtual Xbox pad needs com.apple.developer.hid.virtual.device, which a
 # self-signed app may carry only while SIP and AMFI are off; the entitlement
@@ -51,12 +52,12 @@ stop_agent() {
 if [ "${1:-}" = "--uninstall" ]; then
   stop_agent
   rm -f "$plist"
-  launchctl enable "$domain/$old_label"
   if [ -f "$HOME/Library/LaunchAgents/$old_label.plist" ]; then
+    launchctl enable "$domain/$old_label"
     launchctl bootstrap "$domain" "$HOME/Library/LaunchAgents/$old_label.plist" 2>/dev/null || true
     echo "padkit stopped and removed from login; padmac is back."
   else
-    echo "padkit stopped and removed from login; no padmac LaunchAgent to restore."
+    echo "padkit stopped and removed from login. $app and $layout are still there."
   fi
   exit 0
 fi
@@ -74,7 +75,7 @@ bin="$repo/target/release/padkit"
 if [ ! -f "$layout" ]; then
   src=""
   padmac_src="$(/usr/libexec/PlistBuddy -c 'Print :PadmacSourceLayout' "$HOME/Applications/padmac.app/Contents/Info.plist" 2>/dev/null || true)"
-  for f in "${PADMAC_CONFIG:-}" "$HOME/.local/share/orion/padforge.json" "$padmac_src" "$repo/crates/core/tests/fixtures/layout.json"; do
+  for f in "${PADMAC_CONFIG:-}" "$HOME/.local/share/orion/padforge.json" "$padmac_src" "$repo/layouts/default.json"; do
     if [ -n "$f" ] && [ -f "$f" ]; then src="$f"; break; fi
   done
   mkdir -p "$(dirname "$layout")"
@@ -195,7 +196,7 @@ if launchctl print "$domain/$old_label" >/dev/null 2>&1; then
   launchctl bootout "$domain/$old_label" 2>/dev/null || true
   echo "padmac: stopped"
 fi
-launchctl disable "$domain/$old_label"
+if [ -f "$HOME/Library/LaunchAgents/$old_label.plist" ]; then launchctl disable "$domain/$old_label"; fi
 
 # The LaunchAgent.
 mkdir -p "$(dirname "$plist")" "$(dirname "$log_file")"
@@ -203,7 +204,7 @@ xml() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<<"$1"; }
 cat > "$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- padkit: the Steam Controller mapper, at login. Written by scripts/install-macos.sh. -->
+<!-- padkit: the controller mapper, at login. Written by scripts/install-macos.sh. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$label</string>
@@ -231,7 +232,7 @@ codesign -d -r- "$app" 2>&1 | sed -n 's/^designated => /designated requirement: 
 if [ "$entitle" = 1 ]; then
   echo "virtual Xbox pad: entitlement signed in (SIP and AMFI are off)"
 else
-  echo "virtual Xbox pad: off (needs SIP and AMFI off)"
+  echo "virtual Xbox pad: Wine games only (scripts/install-wine-pad.sh); system-wide needs SIP and AMFI off"
 fi
 echo
 "$wrapper" status

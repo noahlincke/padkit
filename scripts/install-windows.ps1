@@ -8,7 +8,7 @@ Installs padkit on Windows, or takes it back out. Safe to rerun.
 What it changes:
   %LOCALAPPDATA%\padkit\bin        padkit.exe and SDL3.dll
   ~\.config\padkit\layout.json     only if missing: copied from the PadForge-era
-                                   padforge.json, or the test layout
+                                   padforge.json, or layouts\default.json
   Task Scheduler "padkit"          starts the agent at logon, unelevated, no window
   HidHide                          lets padkit.exe see the Steam Controller
   PadForge                         stopped, its logon task disabled (both undone by -Uninstall)
@@ -95,7 +95,7 @@ foreach ($f in $built, $sdl) { if (-not (Test-Path $f)) { throw "missing $f" } }
 if (-not (Test-Path $layout)) {
     $null = New-Item -ItemType Directory -Force (Split-Path $layout)
     $old = Join-Path $env:LOCALAPPDATA 'orion\padforge\padforge.json'
-    $src = if (Test-Path $old) { $old } else { Join-Path $repo 'crates\core\tests\fixtures\layout.json' }
+    $src = if (Test-Path $old) { $old } else { Join-Path $repo 'layouts\default.json' }
     Copy-Item $src $layout
     "layout: copied $src to $layout"
 }

@@ -1,6 +1,6 @@
-﻿[package]
+[package]
 name = "padkit"
-description = "Steam Controller mapper for macOS and Windows: one layout file, layers, the ring, a virtual Xbox pad."
+description = "Controller mapper for macOS and Windows: one layout file, layers, the ring, a virtual Xbox pad. No network."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

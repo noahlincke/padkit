@@ -1,0 +1,149 @@
+{
+  "_readme": "padkit's starting layout; this copy is yours to change. README.md explains the format. Rows read 'output': 'input', or a list of inputs, any of which fires it. Run 'padkit check' after editing; a running agent reloads by itself.",
+  "_scheme": "Hold Steam: the system (clicks, windows, arrows, media). Hold R4: numbers. Hold L4: menus, or editing on the desktop. L5: Esc. R5: Shift. The right pad is the mouse and the left pad scrolls. While a grip layer is held the sticks and triggers keep working.",
+  "touchpads": {
+    "_note": "0 is the left pad, 1 the right. A controller with one touchpad uses 1.",
+    "0": { "MouseMomentum": true },
+    "1": { "EnableTaps": true, "TapTimeWindowMs": 160, "TapMaxMotion": 0.03, "MouseMomentum": true }
+  },
+  "keyboard": {
+    "_note": "Tap Steam (Guide, PS) for the on-screen keyboard; holding it is the Steam layer.",
+    "OpenDescriptor": "Gamepad ButtonGuide", "OpenPressMs": 300
+  },
+  "blocks": {
+    "xbox": {
+      "ButtonA": "A", "ButtonB": "B", "ButtonX": "X", "ButtonY": "Y", "LeftShoulder": "LB",
+      "RightShoulder": "RB", "ButtonBack": "View", "ButtonStart": "Menu", "ButtonShare": "QAM",
+      "LeftThumbButton": "LS", "RightThumbButton": "RS", "DPadUp": "DUp", "DPadDown": "DDown",
+      "DPadLeft": "DLeft", "DPadRight": "DRight", "LeftTrigger": "LT", "RightTrigger": "RT",
+      "LeftThumbAxisX": "LX", "LeftThumbAxisY": "LY", "RightThumbAxisX": "RX", "RightThumbAxisY": "RY"
+    },
+    "keepMoving": {
+      "_note": "Gamepad rows that stay live while a grip layer is held.",
+      "LeftThumbAxisX": "LX", "LeftThumbAxisY": "LY", "RightThumbAxisX": "RX", "RightThumbAxisY": "RY",
+      "LeftTrigger": "LT", "RightTrigger": "RT", "LeftThumbButton": "LS", "RightThumbButton": "RS"
+    },
+    "padMouse": { "Mouse.X": "RPadX", "Mouse.Y": "RPadY", "Mouse.Left": ["RPadClick", "RPadTap"], "Mouse.Scroll": "LPadY" },
+    "grips": { "Key.Esc": "L5", "Key.Shift": "R5" },
+    "steamLayer": {
+      "_note": "Held Steam. Steam Input's desktop chords plus window navigation. The gamepad is silent while it is held. RB or LB opens the window switcher (see the Switcher layer).",
+      "use": ["padMouse"],
+      "Mouse.Left": ["LT", "RPadClick", "RPadTap"], "Mouse.Right": "RT", "Key.Win+Key.Tab": "Menu",
+      "Key.Win": "View", "Key.Win+Key.D": "QAM", "Key.Enter": "A", "Key.Esc": "B",
+      "Key.Backspace": "X", "Key.Space": "Y", "Key.Up": "DUp", "Key.Down": "DDown",
+      "Key.Left": "DLeft", "Key.Right": "DRight", "Key.BrowserBack": "L4", "Key.BrowserForward": "R4",
+      "Key.VolumeUp": "-RY", "Key.VolumeDown": "+RY", "Key.MediaPlayPause": "RS"
+    },
+    "switcherLayer": {
+      "_note": "Alt+Tab the usual way: Alt stays down while Steam is held, each RB tap is Tab, each LB tap Shift+Tab, and letting go of Steam picks the window.",
+      "Key.Alt": "Steam", "Key.Tab": ["RB", "LB"], "Key.Shift": "LB"
+    },
+    "numbersLayer": {
+      "use": ["padMouse"],
+      "Key.1": "X", "Key.2": "Y", "Key.3": "A", "Key.4": "B", "Key.5": "DUp", "Key.6": "DRight",
+      "Key.7": "DDown", "Key.8": "DLeft", "Key.9": "LB", "Key.0": "RB", "Key.Minus": "View",
+      "Key.Equals": "Menu", "Key.Esc": "L5", "Key.Shift": "R5"
+    },
+    "menusDesktop": {
+      "_note": "L4 on the desktop: editing and browser tabs.",
+      "use": ["padMouse"],
+      "Key.Enter": "A", "Key.Ctrl+Key.C": "X", "Key.Ctrl+Key.V": "Y", "Key.Ctrl+Key.Z": "B",
+      "Key.Ctrl+Key.T": "DUp", "Key.Ctrl+Key.W": "DDown", "Key.Ctrl+Key.Shift+Key.Tab": "DLeft",
+      "Key.Ctrl+Key.Tab": "DRight", "Key.Esc": "L5", "Key.Shift": "R5"
+    }
+  },
+  "layerSets": {
+    "_note": "The layers every profile but Gamepad shares; 'menus' names the block L4 uses.",
+    "standard": [
+      { "name": "Steam", "hold": "Steam", "holdAlsoFires": true, "kbm": {"use": ["steamLayer"]}, "pad": {} },
+      {
+        "name": "Switcher",
+        "activators": [
+          { "input": "RB", "mode": "Toggle", "host": "Steam", "autoCancelMs": 400, "alsoFire": true },
+          { "input": "LB", "mode": "Toggle", "host": "Steam", "autoCancelMs": 400, "alsoFire": true }
+        ],
+        "inheritUnmapped": true,
+        "kbm": { "use": ["switcherLayer"] }
+      },
+      { "name": "Numbers", "hold": "R4", "kbm": {"use": ["numbersLayer"]}, "pad": {"use": ["keepMoving"]} },
+      { "name": "Menus", "hold": "L4", "kbm": {"use": ["$menus"]}, "pad": {"use": ["keepMoving"]} }
+    ]
+  },
+  "mac": {
+    "_readme": "Laid over the rest on the Mac: 'blocks' replace rows by output, null drops one.",
+    "settings": { "panel": false },
+    "blocks": {
+      "steamLayer": {
+        "_note": "Mac system navigation: Menu Mission Control, View Spotlight, QAM show desktop, L4/R4 back/forward.",
+        "Key.Win+Key.Tab": null, "Mac.MissionControl": "Menu", "Key.Win": null,
+        "Key.Cmd+Key.Space": "View", "Key.Win+Key.D": null, "Mac.ShowDesktop": "QAM",
+        "Key.BrowserBack": null, "Key.Cmd+Key.LeftBracket": "L4", "Key.BrowserForward": null,
+        "Key.Cmd+Key.RightBracket": "R4"
+      },
+      "switcherLayer": { "_note": "Cmd+Tab: Cmd stays down while Steam is held.", "Key.Alt": null, "Key.Cmd": "Steam" },
+      "menusDesktop": {
+        "_note": "Command instead of Control for editing and tabs; Control+Tab still switches tabs.",
+        "Key.Ctrl+Key.C": null, "Key.Cmd+Key.C": "X", "Key.Ctrl+Key.V": null, "Key.Cmd+Key.V": "Y",
+        "Key.Ctrl+Key.Z": null, "Key.Cmd+Key.Z": "B", "Key.Ctrl+Key.T": null, "Key.Cmd+Key.T": "DUp",
+        "Key.Ctrl+Key.W": null, "Key.Cmd+Key.W": "DDown"
+      }
+    },
+    "profiles": [
+      {
+        "name": "Mac Desktop",
+        "_note": "Every Mac app no other profile names ('*'; Wine games fall through to Desktop). The controller runs the Mac: the right pad or stick points, the left pad or stick scrolls, LT clicks and RT right-clicks as in the Steam layer, A Enter, B Esc, X Backspace, Y Space, D-pad arrows, LB RB previous and next tab, View Spotlight, Menu Mission Control, QAM the desktop, LS middle click, RS play/pause, L5 Esc, R5 Shift. Hold Steam, L4 or R4 for the usual layers.",
+        "macApps": ["*"],
+        "kbm": {
+          "use": ["padMouse", "grips"],
+          "Mouse.X": ["RPadX", "RX"], "Mouse.Y": ["RPadY", "RY"], "Mouse.Scroll": ["LPadY", "LY"],
+          "Mouse.HScroll": "LX", "Mouse.Left": ["LT", "RPadClick", "RPadTap"], "Mouse.Right": "RT",
+          "Mouse.Middle": "LS", "Key.Enter": "A", "Key.Esc": ["B", "L5"], "Key.Backspace": "X",
+          "Key.Space": "Y", "Key.Up": "DUp", "Key.Down": "DDown", "Key.Left": "DLeft",
+          "Key.Right": "DRight", "Key.Ctrl+Key.Shift+Key.Tab": "LB", "Key.Ctrl+Key.Tab": "RB",
+          "Key.Cmd+Key.Space": "View", "Mac.MissionControl": "Menu", "Mac.ShowDesktop": "QAM",
+          "Key.MediaPlayPause": "RS"
+        },
+        "pad": {},
+        "layerSet": "standard", "menus": "menusDesktop"
+      }
+    ]
+  },
+  "profiles": [
+    {
+      "name": "Desktop",
+      "default": true,
+      "_note": "Any game no other profile names, and everything on Windows: the full Xbox pad, plus the pad mouse, which fires only while a thumb is on a pad.",
+      "kbm": { "use": ["padMouse"] },
+      "pad": { "use": ["xbox"] },
+      "layerSet": "standard", "menus": "menusDesktop"
+    },
+    {
+      "name": "ARPG Pad",
+      "_note": "ARPGs with their own controller support (PoE2, Diablo IV, Last Epoch): a pure Xbox pad, so the game never sees a mouse or keyboard. The four grips are the D-pad so the left thumb stays on the stick: L4 left, R4 right, L5 up, R5 down. Only the Steam layer.",
+      "games": [
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2\\PathOfExileSteam.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Path of Exile 2\\PathOfExile_x64Steam.exe",
+        "C:\\Program Files (x86)\\Diablo IV\\Diablo IV.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Last Epoch\\Last Epoch.exe"
+      ],
+      "kbm": {},
+      "pad": {
+        "use": ["xbox"],
+        "DPadLeft": ["DLeft", "L4"], "DPadRight": ["DRight", "R4"], "DPadUp": ["DUp", "L5"],
+        "DPadDown": ["DDown", "R5"]
+      },
+      "layers": [{"name": "Steam", "hold": "Steam", "kbm": {"use": ["steamLayer"]}, "pad": {}}]
+    },
+    {
+      "name": "Gamepad",
+      "_note": "A pure Xbox pad for games that switch their prompts when they see a mouse. Add a game's exe here if it does that.",
+      "games": [
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\FINAL FANTASY XVI\\ffxvi.exe",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\ForzaHorizon6\\forzahorizon6.exe"
+      ],
+      "kbm": {},
+      "pad": { "use": ["xbox"] },
+      "layers": [{"name": "Steam", "hold": "Steam", "kbm": {"use": ["steamLayer"]}, "pad": {}}]
+    }
+  ]
+}

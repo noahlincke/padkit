@@ -96,7 +96,7 @@ fn layout_resolves() {
     let l = mac();
     assert_eq!(l.default_profile().name, "Desktop");
     let names: Vec<&str> = l.profiles.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["PoE1 Mac", "Desktop", "PoE1", "ARPG Pad", "Dota 2", "WoW Forever", "Gamepad", "Aion 2"]);
+    assert_eq!(names, ["Mac Desktop", "PoE1 Mac", "Desktop", "PoE1", "ARPG Pad", "Dota 2", "WoW Forever", "Gamepad", "Aion 2"]);
     let steam = l.default_profile().layers.iter().find(|l| l.name == "Steam").unwrap();
     assert_eq!(
         steam.activators,
@@ -239,6 +239,49 @@ fn desktop_leaves_triggers_and_grips_to_the_pad() {
     assert_eq!(t, ["Mouse.Left", "Mouse.Scroll", "Mouse.X", "Mouse.Y"]);
     let mut p = Pad::new(l, None);
     assert_eq!(keys(p.at(0.0, &["L5", "R5"], &[], &[("LT", 1.0), ("RT", 1.0)])), []);
+}
+
+/// The layout people start with, and the test one, work the Mac alike.
+fn with_mac_desktop() -> [Layout; 2] {
+    [mac(), Layout::parse(include_str!("../../../layouts/default.json"), Platform::Mac).unwrap()]
+}
+
+#[test]
+fn starting_layout_is_clean() {
+    for platform in [Platform::Mac, Platform::Windows] {
+        let l = Layout::parse(include_str!("../../../layouts/default.json"), platform).unwrap();
+        assert_eq!(l.notes, Vec::<String>::new(), "{platform:?}");
+    }
+}
+
+#[test]
+fn mac_desktop_runs_the_mac() {
+    for l in with_mac_desktop() {
+        // Every button does something, and nothing reaches the virtual pad.
+        let used: Vec<String> = l.profile("Mac Desktop").unwrap().kbm.iter().flat_map(|r| r.inputs.clone()).collect();
+        for i in ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS", "View", "Menu", "QAM", "DUp", "DDown", "DLeft", "DRight", "L5", "R5"] {
+            assert!(used.iter().any(|u| u == i), "{i}");
+        }
+        let mut pad = Pad::slot(l.clone(), Some("Mac Desktop"), Slot::Pad);
+        pad.at(0.0, &["A", "DUp"], &[], &[("LX", 1.0)]);
+        assert_eq!(*pad.e.pad_state(), PadState::default());
+
+        let mut p = Pad::new(l, Some("Mac Desktop"));
+        assert_eq!(keys(p.press(0.0, &["DUp"])), [d("Key.Up")]);
+        assert_eq!(keys(p.release(0.1, &["DUp"])), [u("Key.Up")]);
+        assert_eq!(keys(p.press(0.2, &["LB"])), [d("Key.Ctrl"), d("Key.Shift"), d("Key.Tab")]);
+        p.release(0.3, &["LB"]);
+        assert_eq!(keys(p.axes(0.4, &[("LT", 1.0)])), [d("Mouse.Left")]);
+    }
+}
+
+#[test]
+fn a_stick_scrolls_the_way_it_points() {
+    let mut p = Pad::new(mac(), Some("Mac Desktop"));
+    p.tick(0.0);
+    let out = p.axes(0.004, &[("LY", 1.0), ("LX", 1.0)]);
+    let scroll = out.iter().find_map(|o| if let Output::Scroll(x, y) = o { Some((*x, *y)) } else { None }).unwrap();
+    assert!(scroll.1 < 0.0 && scroll.0 < 0.0, "down and right, in CGEvent's sense: {scroll:?}");
 }
 
 #[test]
@@ -442,8 +485,10 @@ fn profiles_by_app() {
     assert_eq!(name(Some(app(Some("com.blizzard.worldofwarcraft"), Some(wow), Some(&wow_exe), None))), "WoW Forever");
     assert_eq!(
         name(Some(app(Some("com.blizzard.worldofwarcraft"), Some("/Applications/World of Warcraft/_retail_/World of Warcraft.app"), None, None))),
-        "Desktop"
+        "Mac Desktop"
     );
+    assert_eq!(name(Some(app(Some("com.apple.Safari"), None, None, None))), "Mac Desktop");
+    assert_eq!(name(Some(app(None, None, None, Some(r"C:\Games\unknown.exe")))), "Desktop", "a Wine game nobody named gets the Xbox pad");
     assert_eq!(name(Some(app(None, None, None, Some(r"C:\Program Files (x86)\Steam\steamapps\common\Path of Exile 2\PathOfExileSteam.exe")))), "ARPG Pad");
     assert_eq!(name(Some(app(None, None, None, Some(r"E:\Games\FINAL FANTASY XVI\ffxvi.exe")))), "Gamepad", "by file name");
     assert_eq!(name(Some(app(None, None, None, Some(r"C:\windows\system32\explorer.exe")))), "Desktop");

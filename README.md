@@ -1,9 +1,18 @@
 # padkit
 
-A Steam Controller mapper for macOS and Windows. One layout file describes
-what every button, stick, trigger and trackpad does, per app, with layers
-you hold or toggle. padkit turns that into keys, mouse and scroll events, and
-into a virtual Xbox pad for games that want a gamepad.
+A controller mapper for macOS and Windows. One layout file describes what
+every button, stick, trigger and trackpad does, per app, with layers you hold
+or toggle. padkit turns that into keys, mouse and scroll events, and into a
+virtual Xbox pad for games that want a gamepad, Wine games on the Mac included.
+
+It is built around the 2026 Steam Controller, trackpads and grips and all, and
+reads any other controller SDL3 knows. [Add yours](CONTRIBUTING.md) if it
+doesn't.
+
+**It can't send your data anywhere.** Mappers need permissions that make
+people nervous, so on macOS padkit has the kernel cut it off from the network
+before it reads a single button. Check with `padkit verify`, or without
+trusting padkit at all: [PRIVACY.md](PRIVACY.md).
 
 ## Design
 
@@ -30,6 +39,8 @@ controller ──SDL3──▶ input ──frame──▶ engine (kbm slot) ─�
   - The agent follows the app in front, reloads the layout when it changes,
     and serves `control.rs`: a Unix socket on the Mac, loopback TCP on
     Windows.
+- On the Mac, `platform/seal.rs` sandboxes the agent before it opens the
+  controller. It runs no other programs, so there is nothing to let through.
 - **`platform/`** is the only OS-specific code. A `Backend` posts outputs,
   drives the virtual pad, names the app in front and reports its health:
 
@@ -66,8 +77,9 @@ platforms and lists any notes. `padkit show [PROFILE]` prints the result.
 - **Profiles** pick themselves for the app in front. `macApps` lists bundle
   ids or `.app` paths. `games` lists Windows exe paths: whole path first,
   then file name, so games that share an exe name stay apart. On the Mac,
-  a Wine process is matched by its Windows `argv[0]`. The `default`
-  profile covers everything else.
+  a Wine process is matched by its Windows `argv[0]`. `"*"` in `macApps` is
+  any Mac app that isn't a Wine game and that no other profile names. The
+  `default` profile covers everything else.
 - **`mac`** is a top-level section the Mac applies over the rest. Its
   `settings` and `blocks` replace rows by output name; `null` drops a row.
   Key names stay Windows-style everywhere: `Key.Win` is Command and
@@ -92,7 +104,11 @@ platforms and lists any notes. `padkit show [PROFILE]` prints the result.
 - An activator with no `host` counts only from the base layer.
 - The right pad moves the pointer, with acceleration and momentum. Move
   events carry deltas, so games with a hidden cursor turn. A light, short,
-  still touch is a tap. The left pad scrolls.
+  still touch is a tap. The left pad scrolls. A controller with one touchpad
+  uses it as the right pad.
+- A stick on `Mouse.Scroll` or `Mouse.HScroll` scrolls the way it points,
+  whatever `naturalScroll` says.
+- On the Mac, a held key repeats at the rate in Keyboard settings.
 - When the controller disconnects, everything is let go, so powering off
   while holding a layer can't leave it stuck.
 
@@ -127,7 +143,8 @@ keeps the pointer. A stick that a held layer maps belongs to that layer.
 padkit agent [--layout FILE] [--log FILE] [--dry-run]   run the mapper
 padkit check [--layout FILE]      resolve the layout for both platforms; this process's permissions
 padkit show [PROFILE]             a profile's rows, layers and ring, as resolved
-padkit devices                    the controllers SDL can see
+padkit devices                    the controllers SDL can see, with their mappings
+padkit verify                     ask the macOS kernel what the agent may not do
 padkit status | monitor | reload | release | quit      talk to the running agent
 padkit profile [NAME|auto]        show, pin or unpin the profile
 ```
@@ -149,11 +166,13 @@ The script does the following:
 
 - Builds `~/Applications/padkit.app` (bundle id `org.lincke.padkit`) with
   SDL3 inside, and writes a `~/.local/bin/padkit` wrapper.
-- Creates `~/.config/padkit/layout.json` if it is missing.
+- Creates `~/.config/padkit/layout.json` from `layouts/default.json` if it is
+  missing. In Mac apps the controller then runs the Mac; Wine games get an
+  Xbox pad.
 - Installs the `org.lincke.padkit` LaunchAgent, logging to
   `~/Library/Logs/padkit.log`.
-- If padmac is installed, disables its LaunchAgent. `--uninstall` turns it
-  back on.
+- If padmac (padkit's predecessor) is installed, disables its LaunchAgent.
+  `--uninstall` turns it back on.
 
 **Signing.** macOS ties privacy grants to the app's designated requirement.
 The app is signed with a local self-signed certificate. It reuses "padmac
@@ -172,6 +191,8 @@ expected.
    Settings → Privacy & Security → Input Monitoring and turn **padkit** on.
    The agent then restarts itself so it can open the controller.
 
+Then it seals itself. It never needs Full Disk Access or Screen Recording.
+
 `padkit status` lists anything still missing. Once both are on, it shows
 `input: N reports/s`.
 
@@ -180,6 +201,24 @@ expected.
 carry it only while SIP and AMFI are off. The script signs the entitlement
 in only then; `PADKIT_ENTITLE=1` or `0` overrides it. Without it, padkit
 runs everything except the pad, and `padkit status` says why.
+
+**Virtual pad for Wine games, with SIP on.** Games in a Sikarugir/Wineskin
+wrapper can get the pad without that entitlement:
+
+```
+scripts/install-wine-pad.sh ["/Applications/Steam (Windows).app"]
+scripts/install-wine-pad.sh --uninstall [WRAPPER.app]
+```
+
+This adds one file to the wrapper, `wine/lib/libSDL2-2.0.0.dylib`, built from
+`wine/sdl2-shim.c`. Wine loads it in place of the wrapper's SDL2, and it passes
+everything on to that one. It also adds a virtual Xbox pad fed by padkit over
+`~/Library/Application Support/padkit/wine-pad.sock`
+(`platform/wine_pad.rs`). It hides the real Steam Controller and macOS Steam's
+virtual pad (045E:028E, so a real Xbox 360 pad too) from Wine. Restart the
+wrapper after installing, and install again if a wrapper update removes the
+file. padkit serves this pad only while the IOHIDUserDevice one is unavailable.
+The pad stays attached, at rest, when padkit stops.
 
 **Steam.** If macOS Steam has the controller under Steam Input, every input
 happens twice. Quit Steam, or turn Steam Input off for this controller.
@@ -199,7 +238,7 @@ toolchain, so Visual Studio isn't needed.
 
 ## Development
 
-`cargo test` runs the core's tests against
+See [CONTRIBUTING.md](CONTRIBUTING.md). `cargo test` runs the core's tests against
 `crates/core/tests/fixtures/layout.json`. They cover the engine, the
 layout, the ring, the pad slot and the Xbox report bytes. Platform code
 stays in `platform/` behind `cfg`, and anything that can be decided

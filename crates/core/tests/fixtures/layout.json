@@ -210,6 +210,23 @@
     },
     "profiles": [
       {
+        "name": "Mac Desktop",
+        "_note": "Every Mac app no other profile names ('*'; Wine games fall through to Desktop). The controller runs the Mac: the right pad or stick points, the left pad or stick scrolls, LT clicks and RT right-clicks as in the Steam layer, A Enter, B Esc, X Backspace, Y Space, D-pad arrows, LB RB previous and next tab, View Spotlight, Menu Mission Control, QAM the desktop, LS middle click, RS play/pause, L5 Esc, R5 Shift. Hold Steam, L4 or R4 for the usual layers.",
+        "macApps": ["*"],
+        "kbm": {
+          "use": ["padMouse", "grips"],
+          "Mouse.X": ["RPadX", "RX"], "Mouse.Y": ["RPadY", "RY"], "Mouse.Scroll": ["LPadY", "LY"],
+          "Mouse.HScroll": "LX", "Mouse.Left": ["LT", "RPadClick", "RPadTap"], "Mouse.Right": "RT",
+          "Mouse.Middle": "LS", "Key.Enter": "A", "Key.Esc": ["B", "L5"], "Key.Backspace": "X",
+          "Key.Space": "Y", "Key.Up": "DUp", "Key.Down": "DDown", "Key.Left": "DLeft",
+          "Key.Right": "DRight", "Key.Ctrl+Key.Shift+Key.Tab": "LB", "Key.Ctrl+Key.Tab": "RB",
+          "Key.Cmd+Key.Space": "View", "Mac.MissionControl": "Menu", "Mac.ShowDesktop": "QAM",
+          "Key.MediaPlayPause": "RS"
+        },
+        "pad": {},
+        "layerSet": "standard", "menus": "menusDesktop"
+      },
+      {
         "name": "PoE1 Mac",
         "_note": "Native Path of Exile has no controller support on the Mac, so this plays it like the console version with mouse and keyboard. Mac profiles are matched before the shared ones, so this wins over ARPG. The left stick puts the pointer on a ring around the character and holds the middle mouse button (put the Move skill on PoE's middle-mouse skill slot); the right stick aims without walking. The right pad stays a mouse for inventory and stash. A attacks or interacts where the pointer is, X Y B RB RT are Q W E R T, hold LT for the second bar (A right click, Ctrl+Q..T). D-pad left, up, right, down and LB are flasks 1-5. LS Alt (item labels), RS X (weapon swap), View Tab (map), Menu Esc. L4 menus, R4 numbers, L5 Esc, R5 Shift (attack in place) as in ARPG.",
         "macApps": ["com.GGG.PathOfExile"],

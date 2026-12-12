@@ -14,6 +14,10 @@ pub trait Backend {
     fn pad(&mut self, state: &PadState);
     /// The game's latest rumble for the real controller: (low, high, ms).
     fn rumble(&mut self) -> Option<(u16, u16, u32)>;
+    /// Whether macOS still has to grant something. The seal waits for it.
+    fn permissions_pending(&self) -> bool {
+        false
+    }
     /// Lines for `padkit status`.
     fn status(&self) -> Vec<String>;
 }
@@ -23,6 +27,10 @@ mod windows;
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+pub mod seal;
+#[cfg(target_os = "macos")]
+mod wine_pad;
 
 /// Lines for `padkit check` and an agent-less `padkit status`: grants this
 /// process lacks and anything else on the machine that gets in the way.

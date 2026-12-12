@@ -17,12 +17,17 @@ pub struct AppInfo {
 /// The first profile (in file order) whose apps or games match, else the
 /// default. Whole paths win over bare file names in every profile, since
 /// games share exe names (PoE1 and PoE2 are both PathOfExileSteam.exe).
+/// "*" in macApps comes last: any Mac app that isn't a Wine game.
 pub fn profile_for<'a>(app: Option<&AppInfo>, layout: &'a Layout) -> &'a Profile {
     let Some(app) = app else { return layout.default_profile() };
     let candidates = || layout.profiles.iter().filter(|p| !p.is_default);
     candidates()
         .find(|p| matches(app, p, false))
         .or_else(|| candidates().find(|p| matches(app, p, true)))
+        .or_else(|| {
+            let wine = app.windows_path.as_deref().is_some_and(is_windows_path);
+            candidates().find(|p| !wine && p.mac_apps.iter().any(|a| a == "*"))
+        })
         .unwrap_or_else(|| layout.default_profile())
 }
 

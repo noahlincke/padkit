@@ -1,0 +1,30 @@
+name: ci
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install sdl3
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: padkit can't reach the network
+        run: scripts/prove-offline.sh --build-only
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+      - run: scripts/fetch-sdl3.ps1
+        shell: pwsh
+      - name: test
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin;$env:PATH"
+          cargo +stable-x86_64-pc-windows-gnu test --locked

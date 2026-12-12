@@ -1,5 +1,6 @@
-//! Reads the Steam Controller through SDL3's gamepad API, the same on both
-//! platforms. SDL's HIDAPI driver for the 2026 controller ("Triton", USB
+//! Reads the controller through SDL3's gamepad API, the same on both
+//! platforms: any controller SDL knows, or that controllers/mappings.txt
+//! teaches it. For Steam Controllers, SDL's HIDAPI driver for the 2026 controller ("Triton", USB
 //! dongle or Bluetooth LE) turns the controller's own mouse/keyboard
 //! emulation off while open.
 
@@ -45,6 +46,19 @@ const AXES: [(&str, SDL_GamepadAxis); 6] = [
     ("LT", SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
     ("RT", SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
 ];
+
+/// SDL mappings people have added for controllers SDL doesn't know.
+const MAPPINGS: &str = include_str!("../../../controllers/mappings.txt");
+
+fn mappings() -> impl Iterator<Item = &'static str> {
+    MAPPINGS.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
+
+/// Where a controller's touchpad goes: 0 is padkit's left pad, 1 its right.
+/// A lone touchpad (DualSense, DualShock 4) is the right one, the pointer.
+fn pad_slot(touchpad: i32, count: i32) -> usize {
+    if count == 1 { 1 } else { touchpad as usize }
+}
 
 pub enum Change {
     Connected(String),
@@ -92,6 +106,16 @@ pub fn list_devices() -> Result<String, String> {
                 cstr(SDL_GetJoystickNameForID(id)),
                 cstr(SDL_GetJoystickPathForID(id)),
             );
+            // What controllers/mappings.txt needs: the mapping, or the GUID to write one for.
+            let mapping = SDL_GetGamepadMappingForID(id);
+            if mapping.is_null() {
+                let mut guid = [0 as std::ffi::c_char; 33];
+                SDL_GUIDToString(SDL_GetJoystickGUIDForID(id), guid.as_mut_ptr(), guid.len() as i32);
+                out += &format!("    no mapping; guid {} (see CONTRIBUTING.md)\n", cstr(guid.as_ptr()));
+            } else {
+                out += &format!("    {}\n", cstr(mapping));
+                SDL_free(mapping.cast());
+            }
         }
         if !ids.is_null() {
             SDL_free(ids.cast());
@@ -120,6 +144,12 @@ impl Input {
             SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, c"0x045e/0x0b13".as_ptr());
             if !SDL_Init(SDL_INIT_GAMEPAD) {
                 return Err(format!("SDL_Init failed: {}", cstr(SDL_GetError())));
+            }
+            for m in mappings() {
+                let line = std::ffi::CString::new(m).unwrap_or_default();
+                if SDL_AddGamepadMapping(line.as_ptr()) < 0 {
+                    crate::log(&format!("controllers/mappings.txt: {}: {m}", cstr(SDL_GetError())));
+                }
             }
         }
         self.ready = true;
@@ -187,9 +217,11 @@ impl Input {
             return f;
         }
         unsafe {
+            let pads = SDL_GetNumGamepadTouchpads(g).min(2);
             for (name, b) in BUTTONS {
                 if SDL_GetGamepadButton(g, b) {
-                    f.buttons.insert(name.into());
+                    let lone_pad = pads == 1 && b == SDL_GAMEPAD_BUTTON_TOUCHPAD;
+                    f.buttons.insert(if lone_pad { "RPadClick" } else { name }.into());
                 }
             }
             for (name, a) in AXES {
@@ -197,11 +229,10 @@ impl Input {
                 let n = if name.ends_with('T') { (v / 32767.0).max(0.0) } else { (v / 32767.0).max(-1.0) };
                 f.axes.insert(name.into(), n);
             }
-            let pads = SDL_GetNumGamepadTouchpads(g).min(2);
             for pad in 0..pads {
                 let (mut down, mut x, mut y, mut p) = (false, 0f32, 0f32, 0f32);
                 if SDL_GetGamepadTouchpadFinger(g, pad, 0, &mut down, &mut x, &mut y, &mut p) && down {
-                    f.touches[pad as usize] = Some(Touch::new(x as f64, y as f64));
+                    f.touches[pad_slot(pad, pads)] = Some(Touch::new(x as f64, y as f64));
                 }
             }
         }
@@ -233,6 +264,26 @@ impl Input {
             SDL_GetGamepadPowerInfo(g, &mut pct);
             let battery = if pct >= 0 { format!(", battery {pct}%") } else { String::new() };
             format!("{name} [{:04x}:{:04x}, {conn}{battery}]", SDL_GetGamepadVendor(g), SDL_GetGamepadProduct(g))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lone_touchpad_is_the_pointer() {
+        assert_eq!(pad_slot(0, 1), 1, "DualSense");
+        assert_eq!([pad_slot(0, 2), pad_slot(1, 2)], [0, 1], "Steam Controller");
+    }
+
+    #[test]
+    fn sdl_accepts_every_added_mapping() {
+        for m in mappings() {
+            assert!(m.contains("platform:"), "a mapping names its platform: {m}");
+            let line = std::ffi::CString::new(m).unwrap();
+            assert!(unsafe { SDL_AddGamepadMapping(line.as_ptr()) } >= 0, "{m}");
         }
     }
 }

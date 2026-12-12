@@ -18,6 +18,8 @@ pub struct Request {
 trait Conn: Read + Write + Send {}
 impl<T: Read + Write + Send> Conn for T {}
 
+const NOT_RUNNING: &str = "padkit is not running (start it with 'padkit agent')";
+
 #[cfg(windows)]
 const ADDR: &str = "127.0.0.1:47231";
 
@@ -107,9 +109,23 @@ pub fn serve() -> std::io::Result<mpsc::Receiver<Request>> {
     Ok(rx)
 }
 
+/// The running agent's pid, as the kernel gives it for the other end of the
+/// control socket.
+#[cfg(target_os = "macos")]
+pub fn agent_pid() -> Result<i32, String> {
+    use std::os::fd::AsRawFd;
+    let s = std::os::unix::net::UnixStream::connect(socket_path()).map_err(|_| NOT_RUNNING.to_string())?;
+    let mut pid: libc::pid_t = 0;
+    let mut len = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+    let r = unsafe {
+        libc::getsockopt(s.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, (&mut pid as *mut libc::pid_t).cast(), &mut len)
+    };
+    if r == 0 { Ok(pid) } else { Err(std::io::Error::last_os_error().to_string()) }
+}
+
 /// Sends one command to the running agent and prints what comes back.
 pub fn send(line: &str) -> Result<(), String> {
-    let conn = connect().map_err(|_| "padkit is not running (start it with 'padkit agent')".to_string())?;
+    let conn = connect().map_err(|_| NOT_RUNNING.to_string())?;
     let mut r = BufReader::new(conn);
     r.get_mut().write_all(format!("{line}\n").as_bytes()).map_err(|e| e.to_string())?;
     let mut out = std::io::stdout();
