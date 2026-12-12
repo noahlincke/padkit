@@ -1,35 +1,88 @@
 # Contributing
 
+Adding [a game](docs/library.md) is the easiest start. Your own layout belongs
+in your own dotfiles; `layouts/default.json` is what new users start with, so a
+change there should suit most people.
+
 ## Add a controller
 
-padkit reads controllers through SDL3, so any controller SDL knows should
-already work. Run `padkit devices` with yours connected:
+padkit reads controllers through SDL3, so any that SDL knows already works. Run
+`padkit devices` with yours connected.
 
-- **It says `gamepad`** and prints a mapping: it works. If a button is wrong
-  or missing, fix the mapping as below.
-- **It says `joystick`** and prints a GUID: it needs a mapping.
+**A button is wrong or missing, or it says `joystick`.** It needs a mapping:
 
-To add or fix a mapping:
-
-1. Make the line with SDL's `testcontroller`, or Steam's controller setup. It
+1. Make the line with SDL's `testcontroller` or Steam's controller setup. It
    looks like `GUID,Name,a:b0,b:b1,...,platform:Mac OS X,`.
-2. Add it to [`controllers/mappings.txt`](controllers/mappings.txt).
-3. `cargo test`, reinstall, and check every button with `padkit monitor`.
-4. Open a pull request with the `padkit devices` output, how it was connected
-   (USB, dongle or Bluetooth) and your OS version.
+2. Add it to [`controllers/mappings.txt`](controllers/mappings.txt). Grips are
+   SDL's paddles: R4 is `paddle1`, L4 `paddle2`, R5 `paddle3`, L5 `paddle4`.
+3. Reinstall and try every button with `padkit monitor`.
+4. Open a pull request with the output of `padkit devices`, how it was connected
+   and your system's version. Send the line to SDL too, so every game gets it.
 
-Grips map to SDL's paddles: R4 is `paddle1`, L4 `paddle2`, R5 `paddle3`, L5
-`paddle4`. With one touchpad, it is padkit's right pad, the pointer.
+**The picture is of another controller.** Add a drawing to `MODELS` in
+[`ui/pad.rs`](crates/padkit/src/ui/pad.rs): half an outline, and where each
+control sits. Look at it without a window, or the controller:
 
-A controller that needs more than a mapping belongs in SDL, where every game
-gets it too.
+```
+cargo run -- picture pad.png ":Desktop:DualSense"
+cargo run -- picture pad.png ":Desktop:DualSense:#Editing:X"   a layer, and a control's editor
+```
 
-## Code
+## Build
 
-- `cargo test`, and `cargo clippy --all-targets -- -D warnings`.
-- What can be decided without the OS goes in `crates/core`, with a test.
-  OS calls stay in `crates/padkit/src/platform/`.
-- padkit has no network code, and takes none. A new dependency fails
-  `scripts/prove-offline.sh` until it is reviewed and added to the list there.
-- Personal layouts live in your own dotfiles. `layouts/default.json` is what
-  new users start with, so changes to it should suit most people.
+Rust, and SDL3 from `scripts/fetch-sdl3.sh` (`.ps1` on Windows).
+
+- **Linux** needs `packaging/linux-build-packages.txt` installed first.
+- **Windows** uses `rustup default stable-x86_64-pc-windows-gnu`, so no Visual
+  Studio.
+
+```
+cargo test
+cargo fmt --all
+cargo clippy --all-targets -- -D warnings
+cargo run -- agent --dry-run     print what it would press instead of pressing it
+```
+
+On Linux, `PADKIT_TEST_UINPUT=1 PADKIT_TEST_X11=1 cargo test` also tries real
+virtual devices and a real X server.
+
+## Rules
+
+- What can be decided without the system goes in `crates/core`, with a test.
+  System calls stay in `crates/padkit/src/platform/`.
+- No network code, ever, and no dependency with any. Every new dependency fails
+  `scripts/prove-offline.sh` until it is reviewed and on the list there.
+- Widening a seal needs a reason in the pull request and a line in
+  [PRIVACY.md](PRIVACY.md).
+
+## When the seal breaks something
+
+A system update may need padkit to talk to something new. On macOS, this shows
+what was refused, while you make it fail:
+
+```
+/usr/bin/log stream --style compact --predicate 'eventMessage CONTAINS "deny(1)"'
+```
+
+Then add the one service to the list in `seal_macos.rs`, with what it is for. On
+Linux, `strace -f -e status=failed padkit agent` shows the same.
+
+## Release
+
+1. Set the version in `Cargo.toml`, run `cargo check`, commit.
+2. Push a tag: `git tag v1.2.3 && git push origin v1.2.3`.
+3. The [release workflow](.github/workflows/release.yml) drafts a release with
+   every download. Try them, then publish it.
+
+The Mac app opens without warnings only if it is notarized, which takes a paid
+Apple Developer account and five repository secrets:
+
+| Secret | Where from |
+|---|---|
+| `MACOS_CERTIFICATE` | a *Developer ID Application* certificate, exported with its key from Keychain Access as `.p12`, then `base64 -i FILE` |
+| `MACOS_CERTIFICATE_PASSWORD` | the password you gave that file |
+| `NOTARY_KEY` | App Store Connect → Users and Access → Integrations: a key with the Developer role; the text of the `.p8` |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER` | shown next to it |
+
+Without them the workflow still makes the app, and says it isn't notarized.
+Changing who signs it makes macOS ask for the permissions once more.
