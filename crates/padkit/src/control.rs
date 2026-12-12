@@ -16,7 +16,7 @@ pub struct Request {
     pub reply: mpsc::Sender<Reply>,
 }
 
-pub const NOT_RUNNING: &str = "padkit is not running (start it with 'padkit agent')";
+pub const NOT_RUNNING: &str = "padkit is not running (start it with 'padkit start')";
 
 #[cfg(unix)]
 mod channel {

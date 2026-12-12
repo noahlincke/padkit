@@ -51,10 +51,11 @@ fn timestamp(secs: u64) -> String {
 const USAGE: &str = "padkit: your controller on macOS, Windows and Linux, from one layout file.
 
   padkit                            open the app: see and change what every button does
-  padkit agent [--layout FILE] [--log FILE] [--dry-run]   run the mapper
+  padkit agent [--layout FILE] [--log FILE] [--dry-run]   run the mapper in this terminal
   padkit check [--layout FILE]      read the layout for every system and list its mistakes
   padkit show [PROFILE] [--layout FILE]   what a profile, or a game padkit knows, does
   padkit new-layout [--layout FILE] write the starting layout, if there is none yet
+  padkit start | stop               run the mapper now and at every login, or no longer
   padkit devices                    the controllers padkit can see
 
   talking to the running agent:
@@ -99,7 +100,12 @@ pub fn main() {
             }
             agent::Agent::new(layout, log_file, dry_run).run()
         }
-        "app" => open_app(layout),
+        "app" => open_app(layout).inspect_err(|e| ui::complain(e)),
+        "start" => platform::start_agent(),
+        "stop" => {
+            let gone = control::ask("quit").is_ok();
+            platform::stop_agent().or(if gone { Ok(()) } else { Err(control::NOT_RUNNING.into()) })
+        }
         "picture" => match rest.get(1) {
             Some(f) => ui::picture(layout, f.into(), &rest[2..].join(" ")),
             None => {
@@ -196,7 +202,12 @@ fn open_app(layout: PathBuf) -> Result<(), String> {
         new_layout(&layout)?;
     }
     if control::ask("ping").is_err() {
-        platform::start_agent();
+        if let Err(e) = platform::start_agent() {
+            eprintln!("{e}");
+            if cfg!(target_os = "macos") && e.starts_with("Move") {
+                return Err(e);
+            }
+        }
     }
     ui::run(layout)
 }
@@ -204,7 +215,7 @@ fn open_app(layout: PathBuf) -> Result<(), String> {
 /// The app's own program on Windows, with no console to print to.
 pub fn app_main() {
     if let Err(e) = open_app(paths::layout()) {
-        let _ = std::fs::write(paths::support().join("app-error.txt"), e);
+        ui::complain(&e);
         std::process::exit(1);
     }
 }

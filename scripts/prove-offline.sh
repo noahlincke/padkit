@@ -29,21 +29,21 @@ foldhash font-types gethostname getrandom guillotiere harfrust hashbrown indexma
 libc linebender_resource_handle linux-raw-sys lock_api log memchr nohash-hasher num-traits objc2 objc2-encode
 once_cell padkit padkit-core parking_lot parking_lot_core peniko pkg-config polycool proc-macro2 profiling
 quote r-efi read-fonts redox_syscall rustix rustversion scopeguard sdl3-sys self_cell serde serde_core
-serde_derive serde_json skrifa smallvec stable_deref_trait syn synstructure thiserror thiserror-impl unicode-
-general-category unicode-ident unicode-properties unicode-segmentation uuid vcpkg vello_common vello_cpu
-version_check vigem-client wasm-bindgen wasm-bindgen-macro wasm-bindgen-macro-support wasm-bindgen-shared
-winapi winapi-i686-pc-windows-gnu winapi-x86_64-pc-windows-gnu windows-link windows-sys windows-targets
-windows_aarch64_gnullvm windows_aarch64_msvc windows_i686_gnu windows_i686_gnullvm windows_i686_msvc
-windows_x86_64_gnu windows_x86_64_gnullvm windows_x86_64_msvc x11rb x11rb-protocol yoke yoke-derive zerocopy
-zerocopy-derive zerofrom zerofrom-derive zmij"
+serde_derive serde_json skrifa smallvec stable_deref_trait syn synstructure thiserror thiserror-impl
+unicode-general-category unicode-ident unicode-properties unicode-segmentation uuid vcpkg vello_common
+vello_cpu version_check vigem-client wasm-bindgen wasm-bindgen-macro wasm-bindgen-macro-support
+wasm-bindgen-shared winapi winapi-i686-pc-windows-gnu winapi-x86_64-pc-windows-gnu windows-link windows-sys
+windows-targets windows_aarch64_gnullvm windows_aarch64_msvc windows_i686_gnu windows_i686_gnullvm
+windows_i686_msvc windows_x86_64_gnu windows_x86_64_gnullvm windows_x86_64_msvc x11rb x11rb-protocol yoke
+yoke-derive zerocopy zerocopy-derive zerofrom zerofrom-derive zmij"
 crates="$(cd "$repo" && cargo tree --locked -e normal,build --target all --prefix none | awk 'NF {print $1}' | sort -u)"
 extra="$(comm -23 <(echo "$crates") <(tr ' ' '\n' <<<"$reviewed" | sort -u))"
 if [ -z "$extra" ]; then ok "every dependency is on the reviewed list"; else bad "unreviewed dependencies: $(xargs <<<"$extra")"; fi
 
 if [ "$mode" = "--build-only" ]; then
-  bins=("$repo/target/release/padkit")
+  bins=("$repo/target/release/padkit" "$(echo "$repo"/vendor/sdl3-*/*/libSDL3.*[b0])")
 elif [ "$mac" = 1 ]; then
-  bins=("$app/Contents/MacOS/padkit" "$app/Contents/Frameworks/libSDL3.0.dylib")
+  bins=("$app/Contents/MacOS/padkit" "$app/Contents/Frameworks/libSDL3.dylib")
 else
   bins=("$HOME/.local/bin/padkit" "$HOME/.local/lib/padkit/libSDL3.so.0")
 fi

@@ -475,6 +475,20 @@ pub fn picture(layout: PathBuf, file: PathBuf, page: &str) -> Result<(), String>
     shell::picture(&ctx, BG, vec2(shell::SIZE.0 as f32, shell::SIZE.1 as f32), 2.0, &file, |ui| app.frame(ui))
 }
 
+/// Says why the app can't open, where there may be no terminal to say it in.
+pub fn complain(why: &str) {
+    use sdl3_sys::everything::*;
+    let Ok(text) = std::ffi::CString::new(why) else { return };
+    unsafe {
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR,
+            c"padkit can't open".as_ptr(),
+            text.as_ptr(),
+            std::ptr::null_mut(),
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

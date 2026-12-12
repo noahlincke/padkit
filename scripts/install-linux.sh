@@ -23,6 +23,7 @@ systemd() { command -v systemctl >/dev/null && systemctl --user "$@"; }
 admin() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 
 if [ "${1:-}" = "--uninstall" ]; then
+  [ -x "$bin/padkit" ] && "$bin/padkit" quit >/dev/null 2>&1 || true
   systemd disable --now padkit.service 2>/dev/null || true
   rm -rf "$lib" "$bin/padkit" "$unit" "$share/applications/padkit.desktop" "$share/icons/hicolor/scalable/apps/padkit.svg"
   if [ -f "$rules" ]; then admin rm -f "$rules" "$modules"; fi

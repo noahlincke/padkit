@@ -76,14 +76,37 @@ pub fn new(live: bool) -> Box<dyn Backend> {
     return Box::new(linux::Linux::new(live));
 }
 
-/// Asks the system to start the installed agent.
-pub fn start_agent() {
+/// Starts the installed agent, now and at every login.
+pub fn start_agent() -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    macos::start_agent();
+    return macos::start_agent();
     #[cfg(windows)]
-    let _ = std::process::Command::new("schtasks").args(["/run", "/tn", "padkit"]).output();
+    return run("schtasks", &[&["/change", "/tn", "padkit", "/enable"], &["/run", "/tn", "padkit"]]);
     #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("systemctl").args(["--user", "start", "padkit"]).output();
+    return run("systemctl", &[&["--user", "enable", "--now", "padkit"]]);
+}
+
+/// Stops the agent for good, until `start_agent`.
+pub fn stop_agent() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return macos::stop_agent();
+    #[cfg(windows)]
+    return run("schtasks", &[&["/change", "/tn", "padkit", "/disable"]]);
+    #[cfg(target_os = "linux")]
+    return run("systemctl", &[&["--user", "disable", "--now", "padkit"]]);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn run(program: &str, calls: &[&[&str]]) -> Result<(), String> {
+    for args in calls {
+        let out = std::process::Command::new(program).args(*args).output();
+        let out = out.map_err(|e| format!("{program}: {e}"))?;
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(format!("padkit isn't installed to start by itself ({program}: {why})"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(windows)]

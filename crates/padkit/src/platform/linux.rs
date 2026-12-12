@@ -309,9 +309,30 @@ struct X11 {
     has_res: bool,
 }
 
+/// The display, over its socket on this computer. x11rb's own connect could
+/// also look up a host and reach it over the network, so it isn't used, and
+/// that code isn't in the program at all.
+fn open_display() -> Option<(RustConnection, usize)> {
+    use x11rb::reexports::x11rb_protocol::{
+        parse_display::{parse_display, ConnectAddress},
+        xauth::get_auth,
+    };
+    use x11rb::rust_connection::DefaultStream;
+    let display = parse_display(None).ok()?;
+    let screen = display.screen.into();
+    let stream = display.connect_instruction().find_map(|a| match a {
+        ConnectAddress::Socket(path) => std::os::unix::net::UnixStream::connect(path).ok(),
+        _ => None,
+    })?;
+    let (stream, (family, address)) = DefaultStream::from_unix_stream(stream).ok()?;
+    let (name, data) = get_auth(family, &address, display.display).ok().flatten().unwrap_or_default();
+    let c = RustConnection::connect_to_stream_with_auth_info(stream, screen, name, data).ok()?;
+    Some((c, screen))
+}
+
 impl X11 {
     fn connect() -> Option<X11> {
-        let (c, screen) = x11rb::connect(None).ok()?;
+        let (c, screen) = open_display()?;
         let root = c.setup().roots[screen].root;
         let atom = |n: &[u8]| Some(c.intern_atom(false, n).ok()?.reply().ok()?.atom);
         let (active, pid) = (atom(b"_NET_ACTIVE_WINDOW")?, atom(b"_NET_WM_PID")?);

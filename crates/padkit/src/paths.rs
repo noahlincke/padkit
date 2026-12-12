@@ -16,11 +16,10 @@ pub fn layout() -> PathBuf {
 }
 
 /// The folder for sockets and other things that aren't the user's to edit.
+#[cfg(not(windows))]
 pub fn support() -> PathBuf {
     if cfg!(target_os = "macos") {
         home().join("Library/Application Support/padkit")
-    } else if cfg!(windows) {
-        env("LOCALAPPDATA").unwrap_or_else(home).join("padkit")
     } else {
         env("XDG_RUNTIME_DIR").unwrap_or_else(|| home().join(".local/state")).join("padkit")
     }

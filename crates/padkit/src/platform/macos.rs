@@ -296,12 +296,98 @@ fn steam_warning() -> Option<String> {
 
 /// Lines for `padkit check` and an agent-less `padkit status`: this
 /// process's grants (from a terminal, the terminal's), Steam, the controller.
-/// Starts the agent the installer registered.
-pub fn start_agent() {
-    let plist = crate::paths::home().join("Library/LaunchAgents/org.lincke.padkit.plist");
-    if plist.exists() {
-        let service = format!("gui/{}/org.lincke.padkit", unsafe { libc::getuid() });
-        let _ = std::process::Command::new("/bin/launchctl").args(["kickstart", &service]).output();
+fn launch_agent() -> std::path::PathBuf {
+    crate::paths::home().join(format!("Library/LaunchAgents/{LABEL}.plist"))
+}
+
+fn launchctl(args: &[&str]) -> Result<(), String> {
+    let out = std::process::Command::new("/bin/launchctl").args(args).output().map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stderr);
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("launchctl {}: {}", args[0], text.trim()))
+    }
+}
+
+/// What launchd runs at login: this copy of padkit.app.
+fn agent_plist(exe: &str, log: &str) -> String {
+    let xml = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let (exe, log) = (xml(exe), xml(log));
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- padkit at login. "padkit stop" removes this. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{exe}</string>
+    <string>agent</string>
+    <string>--log</string>
+    <string>{log}</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>{log}</string>
+  <key>StandardErrorPath</key><string>{log}</string>
+</dict>
+</plist>
+"#
+    )
+}
+
+/// Runs the agent now and at every login.
+pub fn start_agent() -> Result<(), String> {
+    let exe = std::env::current_exe().and_then(|e| e.canonicalize()).map_err(|e| e.to_string())?;
+    let exe = exe.to_string_lossy().into_owned();
+    // A fresh download runs from a hidden read-only copy, and a disk image
+    // goes away; neither is there at the next login.
+    if exe.contains("/AppTranslocation/") || exe.starts_with("/Volumes/") {
+        return Err("Move padkit to your Applications folder, then open it from there.".into());
+    }
+    let plist = launch_agent();
+    let domain = format!("gui/{}", unsafe { libc::getuid() });
+    let service = format!("{domain}/{LABEL}");
+    if exe.contains(".app/Contents/MacOS/") {
+        let logs = crate::paths::home().join("Library/Logs");
+        let wanted = agent_plist(&exe, &logs.join("padkit.log").to_string_lossy());
+        if std::fs::read_to_string(&plist).ok().as_ref() != Some(&wanted) {
+            let write = || {
+                std::fs::create_dir_all(&logs)?;
+                std::fs::create_dir_all(plist.parent().unwrap_or(&plist))?;
+                std::fs::write(&plist, wanted)
+            };
+            write().map_err(|e| format!("{}: {e}", plist.display()))?;
+            let _ = launchctl(&["bootout", &service]);
+        }
+    } else if !plist.exists() {
+        return Err("Not installed: run scripts/install-macos.sh, or 'padkit agent' in a terminal.".into());
+    }
+    let _ = launchctl(&["enable", &service]);
+    // bootout returns before the old agent is gone, and until then this fails.
+    let mut last = Ok(());
+    for _ in 0..20 {
+        if launchctl(&["kickstart", &service]).is_ok() {
+            return Ok(());
+        }
+        last = launchctl(&["bootstrap", &domain, &plist.to_string_lossy()]);
+        if last.is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    last
+}
+
+/// Stops the agent, and it no longer starts at login.
+pub fn stop_agent() -> Result<(), String> {
+    let _ = launchctl(&["bootout", &format!("gui/{}/{LABEL}", unsafe { libc::getuid() })]);
+    match std::fs::remove_file(launch_agent()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
     }
 }
 

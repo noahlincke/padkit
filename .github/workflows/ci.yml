@@ -20,9 +20,7 @@ jobs:
       - name: what SDL is built with
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qqy xvfb libudev-dev libusb-1.0-0-dev libdbus-1-dev libx11-dev libxext-dev libxcursor-dev libxi-dev \
-            libxrandr-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
-            libgl-dev libegl-dev
+          sudo apt-get install -qqy xvfb $(cat packaging/linux-build-packages.txt)
           modinfo uinput >/dev/null 2>&1 || sudo apt-get install -qqy "linux-modules-extra-$(uname -r)" || true
       - uses: actions/cache@v6
         with:

@@ -111,7 +111,7 @@ fn start_hint() -> &'static str {
     } else if cfg!(windows) {
         "Open padkit again to start it. If it stops by itself, %LOCALAPPDATA%\\padkit\\padkit.log says why."
     } else {
-        "Run: systemctl --user start padkit"
+        "Open padkit again to start it. If it stops by itself, \"journalctl --user -u padkit\" says why."
     }
 }
 
