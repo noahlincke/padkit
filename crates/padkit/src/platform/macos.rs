@@ -339,13 +339,21 @@ fn agent_plist(exe: &str, log: &str) -> String {
     )
 }
 
+/// A disk image, or the hidden copy macOS runs a fresh download from. Neither
+/// is there at the next login, so the agent must not be registered from one.
+fn on_read_only_disk(path: &str) -> bool {
+    let Ok(path) = std::ffi::CString::new(path) else { return true };
+    unsafe {
+        let mut fs: libc::statfs = std::mem::zeroed();
+        libc::statfs(path.as_ptr(), &mut fs) != 0 || fs.f_flags & libc::MNT_RDONLY as u32 != 0
+    }
+}
+
 /// Runs the agent now and at every login.
 pub fn start_agent() -> Result<(), String> {
     let exe = std::env::current_exe().and_then(|e| e.canonicalize()).map_err(|e| e.to_string())?;
     let exe = exe.to_string_lossy().into_owned();
-    // A fresh download runs from a hidden read-only copy, and a disk image
-    // goes away; neither is there at the next login.
-    if exe.contains("/AppTranslocation/") || exe.starts_with("/Volumes/") {
+    if on_read_only_disk(&exe) {
         return Err("Move padkit to your Applications folder, then open it from there.".into());
     }
     let plist = launch_agent();
@@ -1242,6 +1250,14 @@ mod tests {
     /// pointer and flashes Mission Control, and its terminal needs the same
     /// permissions as padkit, so run it by hand:
     /// `cargo test sealed_agent_works -- --ignored --nocapture`
+    #[test]
+    fn a_disk_image_is_no_place_to_install_from() {
+        // The system's own volume is read-only, like a disk image.
+        assert!(on_read_only_disk("/bin/ls"));
+        assert!(on_read_only_disk("/not/there"));
+        assert!(!on_read_only_disk(&std::env::current_exe().unwrap().to_string_lossy()));
+    }
+
     #[test]
     #[ignore = "moves the pointer; needs Accessibility and Input Monitoring"]
     fn sealed_agent_works() {
