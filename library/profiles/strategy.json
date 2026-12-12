@@ -1,0 +1,20 @@
+{
+  "note": "Strategy and building games that only know a mouse: the right stick or right pad moves the pointer, the left stick the map, LB and RB zoom. RT clicks, LT right-clicks, X is Space (usually pause), Y is Enter. Grips hold Shift and Ctrl; hold L4 and the buttons are the number keys.",
+  "map": {
+    "LeftStick": "WASD", "RightStick": "Pointer",
+    "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick", "LeftPad": "ScrollVertical",
+    "RT": "LeftClick", "LT": "RightClick", "LB": "ScrollDown", "RB": "ScrollUp",
+    "A": "LeftClick", "B": "Esc", "X": "Space", "Y": "Enter", "RS": "MiddleClick", "LS": "Home",
+    "DPad.Up": "1", "DPad.Right": "2", "DPad.Down": "3", "DPad.Left": "4",
+    "View": "Tab", "Menu": "Esc", "R4": "Shift", "R5": "Ctrl", "L5": "Delete", "Guide.Tap": "Keyboard"
+  },
+  "layers": [
+    "System", "App switcher",
+    {
+      "name": "More numbers", "hold": "L4",
+      "map": {
+        "X": "5", "Y": "6", "B": "7", "A": "8", "DPad.Up": "9", "DPad.Right": "0", "DPad.Down": "Minus", "DPad.Left": "Equals"
+      }
+    }
+  ]
+}

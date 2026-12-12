@@ -19,15 +19,18 @@
 //! - A button with a `.Tap` waits to see which it is: a short press with
 //!   nothing else pressed is the tap, anything longer its usual job.
 
-use crate::action::{Act, Motion, System};
+use crate::action::{Act, Motion, System, Wheel};
 use crate::control::{Control, Controls};
 use crate::layout::{ClickToMove, Map, Profile};
 use crate::tracker::{PadTracker, Step, Touch};
 use crate::xbox::PadState;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How long a tap's output is held, so that games polling at 30 Hz see it.
 const TAP_PULSE: f64 = 0.04;
+/// A held wheel button turns again after this long, then this often.
+const WHEEL_HOLD: f64 = 0.3;
+const WHEEL_REPEAT: f64 = 0.07;
 
 /// The controller's state at one moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -84,6 +87,8 @@ pub enum Output {
     Move(f64, f64),
     /// Scroll in pixels: positive dy scrolls up, positive dx left (CGEvent's sense).
     Scroll(f64, f64),
+    /// Whole notches of the mouse wheel, up being positive.
+    Notch(i32),
     /// Pointer placed in the front window: at the point cx, cy (fractions of
     /// its width and height) moved by dx, dy (fractions of its height, so a
     /// circle stays round).
@@ -144,6 +149,8 @@ pub struct Engine {
     digital: Controls,
     held: BTreeSet<Act>,
     fired: BTreeSet<System>,
+    /// Wheel buttons held, and when each turns next.
+    wheels: BTreeMap<Wheel, f64>,
     pads: [PadTracker; 2],
     last_tick: Option<f64>,
     walk: Walk,
@@ -163,6 +170,7 @@ impl Engine {
             digital: Controls::default(),
             held: BTreeSet::new(),
             fired: BTreeSet::new(),
+            wheels: BTreeMap::new(),
             last_tick: None,
             walk: Walk::default(),
         }
@@ -201,6 +209,7 @@ impl Engine {
         self.pulses.clear();
         self.suppressed = self.digital;
         self.fired.clear();
+        self.wheels.clear();
         self.walk = Walk::default();
         for p in &mut self.pads {
             p.reset();
@@ -288,6 +297,7 @@ impl Engine {
         // What each control presses.
         let mut wanted: BTreeSet<Act> = BTreeSet::new();
         let mut systems: BTreeSet<System> = BTreeSet::new();
+        let mut wheels: BTreeSet<Wheel> = BTreeSet::new();
         let mut pad = PadState::default();
         let mut add = |a: Act, amount: f64, on: bool| match a {
             Act::Axis(x) => pad.push(x, amount),
@@ -295,6 +305,9 @@ impl Engine {
             Act::Pad(b) => pad.press(b),
             Act::System(s) => {
                 systems.insert(s);
+            }
+            Act::Wheel(w) => {
+                wheels.insert(w);
             }
             Act::Key(_) | Act::Mouse(_) => {
                 wanted.insert(a);
@@ -334,6 +347,14 @@ impl Engine {
         self.pad = pad;
         let mut out: Vec<Output> = systems.difference(&self.fired).map(|s| Output::System(*s)).collect();
         self.fired = systems;
+        self.wheels.retain(|w, _| wheels.contains(w));
+        for w in wheels {
+            let next = self.wheels.get(&w).copied();
+            if next.is_none_or(|t| now >= t) {
+                out.push(Output::Notch(if w == Wheel::Up { 1 } else { -1 }));
+                self.wheels.insert(w, now + if next.is_none() { WHEEL_HOLD } else { WHEEL_REPEAT });
+            }
+        }
         let up: Vec<Act> = self.held.difference(&wanted).copied().collect();
         let down: Vec<Act> = wanted.difference(&self.held).copied().collect();
         out.extend(ups(&up));

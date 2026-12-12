@@ -308,6 +308,7 @@ impl Backend for Windows {
                     }
                     self.send(&ev);
                 }
+                Output::Notch(n) => self.send(&[Self::mouse(MOUSEEVENTF_WHEEL, n * 120, 0, 0)]),
                 Output::Place { cx, cy, dx, dy } => self.place(*cx, *cy, *dx, *dy),
             }
         }

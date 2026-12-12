@@ -193,6 +193,13 @@ named! {
 }
 
 named! {
+    /// One notch of the mouse wheel, and more while held.
+    Wheel {
+        Up "ScrollUp", Down "ScrollDown",
+    }
+}
+
+named! {
     /// Things every desktop can do, each in its own way.
     System {
         Overview "Overview", ShowDesktop "ShowDesktop", AppWindows "AppWindows", Launcher "Launcher",
@@ -258,6 +265,7 @@ named! {
 pub enum Act {
     Key(Key),
     Mouse(MouseButton),
+    Wheel(Wheel),
     System(System),
     Pad(PadButton),
     Axis(PadAxis),
@@ -268,6 +276,7 @@ impl Act {
         match self {
             Act::Key(k) => k.name(),
             Act::Mouse(m) => m.name(),
+            Act::Wheel(w) => w.name(),
             Act::System(s) => s.name(),
             Act::Pad(b) => b.name(),
             Act::Axis(a) => a.name(),
@@ -278,6 +287,7 @@ impl Act {
         Key::parse(s, p)
             .map(Act::Key)
             .or_else(|| MouseButton::parse(s).map(Act::Mouse))
+            .or_else(|| Wheel::parse(s).map(Act::Wheel))
             .or_else(|| System::parse(s).map(Act::System))
             .or_else(|| PadButton::parse(s).map(Act::Pad))
             .or_else(|| PadAxis::parse(s).map(Act::Axis))
@@ -354,6 +364,7 @@ mod tests {
     fn names_are_unique_and_round_trip() {
         let mut names: Vec<String> = KEYS.iter().map(|k| k.name.to_lowercase()).collect();
         names.extend(MouseButton::ALL.iter().map(|x| x.name().to_lowercase()));
+        names.extend(Wheel::ALL.iter().map(|x| x.name().to_lowercase()));
         names.extend(System::ALL.iter().map(|x| x.name().to_lowercase()));
         names.extend(PadButton::ALL.iter().map(|x| x.name().to_lowercase()));
         names.extend(PadAxis::ALL.iter().map(|x| x.name().to_lowercase()));

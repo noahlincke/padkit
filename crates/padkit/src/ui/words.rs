@@ -1,7 +1,7 @@
 //! Outputs in people's words: "Mod+C" is ⌘C on a Mac, "Overview" is Mission
 //! Control.
 
-use padkit_core::action::{Key, MouseButton, PadAxis, PadButton, System};
+use padkit_core::action::{Key, MouseButton, PadAxis, PadButton, System, Wheel};
 use padkit_core::layout::whole_choices;
 use padkit_core::{Control, Platform};
 
@@ -141,6 +141,7 @@ pub fn choices(c: Control) -> Vec<Choice> {
     }
     let here = Platform::current();
     let mut v: Vec<Choice> = MouseButton::ALL.iter().map(|m| choice(m.name(), "Mouse")).collect();
+    v.extend(Wheel::ALL.iter().map(|w| choice(w.name(), "Mouse")));
     let systems = System::ALL.iter().filter(|s| !(**s == System::Keyboard && here == Platform::Linux));
     v.extend(systems.map(|s| choice(s.name(), "Computer")));
     for (text, label) in [

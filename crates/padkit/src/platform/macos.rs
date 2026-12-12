@@ -1020,6 +1020,11 @@ impl Backend for Mac {
                 Output::System(s) => self.system(*s),
                 Output::Move(dx, dy) => self.move_by(*dx, *dy),
                 Output::Scroll(dx, dy) => self.scroll(*dx, *dy),
+                Output::Notch(n) if self.live => unsafe {
+                    self.post(CGEventCreateScrollWheelEvent2(self.source, 1, 1, *n, 0, 0))
+                    // lines
+                },
+                Output::Notch(_) => {}
                 Output::Place { cx, cy, dx, dy } => self.place(*cx, *cy, *dx, *dy),
             }
         }

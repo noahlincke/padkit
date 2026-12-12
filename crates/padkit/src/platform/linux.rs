@@ -584,6 +584,11 @@ impl Backend for Linux {
                         m.send(&events);
                     }
                 }
+                Output::Notch(n) => {
+                    if let Some(m) = self.mouse.as_mut() {
+                        m.send(&[(EV_REL, 11, n * 120), (EV_REL, 8, *n)]);
+                    }
+                }
                 Output::Place { cx, cy, dx, dy } => self.place(*cx, *cy, *dx, *dy),
             }
         }

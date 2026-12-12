@@ -241,6 +241,17 @@ fn left_pad_scrolls_up_and_down_only() {
     }
 }
 
+#[test]
+fn wheel_buttons_turn_one_notch_then_keep_turning() {
+    let mut p = Pad::new(game(Platform::Windows, "Counter-Strike 2"));
+    let notches = |out: &[Output]| out.iter().filter(|o| matches!(o, Output::Notch(-1))).count();
+    assert_eq!(notches(&p.press(0.0, &[RB])), 1);
+    assert_eq!(notches(&p.run(0.25)), 0, "one press is one notch");
+    assert!((2..9).contains(&notches(&p.run(0.7))), "held, it keeps turning");
+    p.release(0.71, &[RB]);
+    assert_eq!(notches(&p.run(1.5)), 0);
+}
+
 // ── The Guide layer ─────────────────────────────────────────────────────
 
 #[test]
