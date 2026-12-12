@@ -30,7 +30,6 @@ jobs:
       - run: scripts/fetch-sdl3.sh
       - run: echo "LD_LIBRARY_PATH=$(echo $PWD/vendor/sdl3-linux/*)" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --locked --all-targets -- -D warnings
       - name: open up the input devices
         run: |
           sudo modprobe uinput
@@ -45,6 +44,7 @@ jobs:
         run: xvfb-run -a scripts/test-linux-agent.sh
       - run: cargo build --locked --release
       - run: scripts/prove-offline.sh --build-only
+      - run: cargo clippy --locked --all-targets -- -D warnings
 
   windows:
     runs-on: windows-latest
@@ -56,7 +56,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: scripts/fetch-sdl3.ps1
       - run: Add-Content $env:GITHUB_PATH "$PWD\vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin"
-      - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: scripts/prove-offline.ps1 -BuildOnly
@@ -74,6 +73,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'not sealed' }
           scripts/prove-offline.ps1
           scripts/install-windows.ps1 -Uninstall
+      - run: cargo clippy --locked --all-targets -- -D warnings
 
   macos:
     # Costs ten times what Linux does, so only for what is about to be merged.
@@ -84,7 +84,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: scripts/fetch-sdl3.sh
       - run: echo "DYLD_FALLBACK_LIBRARY_PATH=$(echo $PWD/vendor/sdl3-macos/*)" >> "$GITHUB_ENV"
-      - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: scripts/prove-offline.sh --build-only
+      - run: cargo clippy --locked --all-targets -- -D warnings
