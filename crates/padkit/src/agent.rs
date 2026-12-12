@@ -7,6 +7,7 @@ use crate::input::{Change, Input};
 use crate::platform::{self, Backend};
 use crate::state::{Live, Seen, Summary};
 use crate::{describe, log};
+use padkit_core::action::System;
 use padkit_core::matcher::Why;
 use padkit_core::{profile_for, AppInfo, Controls, Engine, InputFrame, Layout, Output, Profile};
 use std::path::PathBuf;
@@ -197,6 +198,20 @@ impl Agent {
         if !self.monitors.is_empty() {
             self.monitor(&outs);
         }
+        if outs.contains(&Output::System(System::ControllerOff)) {
+            self.controller_off();
+        }
+    }
+
+    fn controller_off(&mut self) -> String {
+        self.release_all();
+        let said = if self.dry_run {
+            "would turn the controller off".into()
+        } else {
+            self.input.power_off().map_or_else(|e| e, |()| "turning the controller off".into())
+        };
+        log(&said);
+        said
     }
 
     fn monitor(&mut self, outs: &[Output]) {
@@ -422,6 +437,10 @@ impl Agent {
             "release" => {
                 self.release_all();
                 reply("released every key, button and layer".into());
+            }
+            "controller-off" => {
+                let said = self.controller_off();
+                reply(said);
             }
             "ping" => reply("pong".into()),
             "quit" => {

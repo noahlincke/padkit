@@ -52,6 +52,7 @@ Anything can have a `"note"`, which the app shows.
 | `"LeftClick" "RightClick" "MiddleClick" "MouseBack" "MouseForward"` | mouse buttons |
 | `"ScrollUp" "ScrollDown"` | one notch of the wheel, more while held |
 | `"Overview" "ShowDesktop" "AppWindows" "Launcher" "Keyboard" "Back" "Forward"` | what each system calls it: Mission Control or Task View, Spotlight or Start |
+| `"ControllerOff"` | turns a wireless Steam Controller off; other controllers ignore it |
 | `"Xbox.A"`, `"Xbox.DPad.Up"`, `"Xbox.LT"`, `"Xbox.Guide"` … | the virtual pad |
 | `["1", "Shift"]` | all of them |
 | `null` | nothing, not even what a layer below does |

@@ -137,7 +137,7 @@ impl Store {
 
 /// Writes the whole file or none of it. A link, into a dotfiles folder say,
 /// stays a link.
-fn save(path: &Path, text: &str) -> std::io::Result<()> {
+pub fn save(path: &Path, text: &str) -> std::io::Result<()> {
     let real = path.canonicalize().unwrap_or(path.into());
     let new = real.with_extension("json.new");
     std::fs::write(&new, text)?;

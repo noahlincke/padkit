@@ -122,6 +122,7 @@ fn system(s: System) -> &'static str {
         (System::Keyboard, _) => "On-screen keyboard",
         (System::Back, _) => "Go back",
         (System::Forward, _) => "Go forward",
+        (System::ControllerOff, _) => "Steam Controller off",
     }
 }
 

@@ -10,6 +10,7 @@ mod platform;
 mod state;
 mod ui;
 
+use padkit_core::edit::Document;
 use padkit_core::{Layout, Platform};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -54,12 +55,15 @@ const USAGE: &str = "padkit: your controller on macOS, Windows and Linux, from o
   padkit agent [--layout FILE] [--log FILE] [--dry-run]   run the mapper in this terminal
   padkit check [--layout FILE]      read the layout for every system and list its mistakes
   padkit show [PROFILE] [--layout FILE]   what a profile, or a game padkit knows, does
+  padkit apply FILE|- [--dry-run]   fold part of a layout into yours; twice is the same as once
+  padkit guide                      how to set padkit up, for agents and people
   padkit new-layout [--layout FILE] write the starting layout, if there is none yet
   padkit start | stop               run the mapper now and at every login, or no longer
   padkit devices                    the controllers padkit can see
 
   talking to the running agent:
   padkit status | monitor | reload | release | quit
+  padkit controller-off             turn the controller off (Steam Controllers)
   padkit profile [NAME|auto]        show, pin or unpin the profile
   padkit verify                     ask the system what the agent may not do
 
@@ -114,6 +118,11 @@ pub fn main() {
             }
         },
         "check" => check(&layout),
+        "apply" => apply(&layout, arg.as_deref(), dry_run),
+        "guide" => {
+            println!("{GUIDE}");
+            Ok(())
+        }
         "new-layout" => new_layout(&layout),
         "show" => agent::show(&layout, arg.as_deref()).map(|s| println!("{s}")),
         "devices" => input::list_devices().map(|s| print!("{s}")),
@@ -123,7 +132,9 @@ pub fn main() {
             lines.join("\n")
         }),
         "verify" => verify(),
-        "monitor" | "watch" | "reload" | "release" | "quit" | "ping" => control::send(&cmd),
+        "monitor" | "watch" | "reload" | "release" | "quit" | "ping" | "controller-off" => {
+            control::send(&cmd)
+        }
         "profile" => control::send(&match arg {
             Some(a) => format!("profile {a}"),
             None => "profile".into(),
@@ -150,6 +161,48 @@ fn verify() -> Result<(), String> {
     } else {
         Err("Not sealed. 'padkit status' says why.".into())
     }
+}
+
+const GUIDE: &str =
+    concat!(include_str!("../../../docs/agents.md"), "\n", include_str!("../../../docs/layout.md"));
+
+/// Folds part of a layout into the file. Nothing is written unless the result
+/// is a layout on every system, or if it already says all that.
+fn apply(path: &Path, from: Option<&str>, dry_run: bool) -> Result<(), String> {
+    let part = match from {
+        None => return Err("padkit apply FILE, or - to read it from standard input".into()),
+        Some("-") => std::io::read_to_string(std::io::stdin()),
+        Some(f) => std::fs::read_to_string(f),
+    };
+    let part = Document::parse(&part.map_err(|e| format!("{}: {e}", from.unwrap_or_default()))?)?;
+    let new = path.symlink_metadata().is_err();
+    let text = if new { Ok(STARTING_LAYOUT.into()) } else { std::fs::read_to_string(path) };
+    let mut doc = Document::parse(&text.map_err(|e| format!("{}: {e}", path.display()))?)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let changes = doc.apply(&part.0)?;
+    let mut text = String::new();
+    for p in Platform::ALL {
+        text = doc.checked(p).map_err(|e| format!("{e}\nnothing was changed"))?.1;
+    }
+    for c in &changes {
+        println!("{c}");
+    }
+    if dry_run || (changes.is_empty() && !new) {
+        println!("{}", if changes.is_empty() { "nothing to change" } else { "not saved: --dry-run" });
+        return Ok(());
+    }
+    let dir = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)
+        .and_then(|_| ui::save(path, &text))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    println!("saved {}", path.display());
+    // The agent would see it within a second; this way it is in use now.
+    match control::ask("reload") {
+        Ok(said) if said.contains(&path.display().to_string()) => println!("{said}"),
+        Ok(_) => println!("the running agent uses another layout"),
+        Err(e) => println!("{e}"),
+    }
+    Ok(())
 }
 
 /// What a new user starts with: a desktop profile and one for games.

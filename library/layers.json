@@ -1,6 +1,6 @@
 {
   "System": {
-    "note": "Hold Guide for the computer itself: clicks, windows, arrows, media. The gamepad is silent meanwhile.",
+    "note": "Hold Guide for the computer itself: clicks, windows, arrows, media. The gamepad is silent meanwhile. Guide + Y turns a Steam Controller off, as in Steam.",
     "hold": "Guide",
     "delayMs": 100,
     "exclusive": true,
@@ -14,7 +14,7 @@
       "A": "Enter",
       "B": "Esc",
       "X": "Backspace",
-      "Y": "Space",
+      "Y": "ControllerOff",
       "DPad": "Arrows",
       "View": "Launcher",
       "Menu": "Overview",

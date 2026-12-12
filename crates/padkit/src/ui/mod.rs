@@ -17,6 +17,7 @@ use egui::{vec2, Context, CursorIcon, Rect, Sense, Stroke, Ui};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+pub use store::save;
 use store::Store;
 use theme::*;
 

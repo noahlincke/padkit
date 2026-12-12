@@ -20,6 +20,7 @@
 # whether to ask for the system-wide virtual pad, which macOS only allows a
 # self-signed app while SIP and AMFI are off.
 set -euo pipefail
+trap 'echo "stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 app="${PADKIT_APP:-$HOME/Applications/padkit.app}"
@@ -29,7 +30,7 @@ layout="${PADKIT_LAYOUT:-$HOME/.config/padkit/layout.json}"
 
 if [ "${1:-}" = "--uninstall" ]; then
   if [ -x "$app/Contents/MacOS/padkit" ]; then "$app/Contents/MacOS/padkit" stop || true; fi
-  rm -rf "$app" "$wrapper"
+  rm -rf "$app" "$wrapper" "$HOME/Library/Application Support/padkit" "$HOME/Library/Logs/padkit.log"
   echo "padkit is removed. Your layout is still at $layout."
   echo "System Settings > Privacy & Security may still list it: remove it there too, under Input Monitoring and where you let it press keys."
   exit
@@ -49,7 +50,7 @@ if [ -e "$layout" ]; then
   "$new/Contents/MacOS/padkit" check --layout "$layout" || { echo "fix $layout, then run this again" >&2; exit 1; }
 fi
 
-identity="${PADKIT_SIGN_IDENTITY:-$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=//p' | head -1)}"
+identity="${PADKIT_SIGN_IDENTITY:-$({ codesign -dvv "$app" 2>&1 || true; } | sed -n 's/^Authority=//p' | head -1)}"
 identity="${identity:-padkit local signing}"
 if [ "$identity" = "padkit local signing" ] && ! security find-certificate -c "$identity" "$keychain" >/dev/null 2>&1; then
   work="$stage/cert"

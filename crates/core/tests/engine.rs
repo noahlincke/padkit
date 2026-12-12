@@ -301,6 +301,17 @@ fn guide_then_a_button_before_the_delay_is_a_hold() {
 }
 
 #[test]
+fn guide_and_y_turn_the_controller_off() {
+    for game in ["Desktop", "Gamepad"] {
+        let mut p = Pad::new(own(Platform::Mac, game));
+        p.press(0.0, &[Guide]);
+        p.run(0.3);
+        assert_eq!(p.press(0.31, &[Y]), [Output::System(System::ControllerOff)], "{game}");
+        assert!(p.run(2.0).is_empty(), "once");
+    }
+}
+
+#[test]
 fn a_tap_of_guide() {
     let mut p = Pad::new(own(Platform::Mac, "Desktop"));
     p.press(0.0, &[Guide]);

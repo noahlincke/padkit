@@ -86,6 +86,19 @@ fn cstr(p: *const std::ffi::c_char) -> String {
 
 const VALVE: u16 = 0x28de;
 
+/// The message that turns a Steam Controller off, as Steam sends it. The 2026
+/// one's messages start with report 1, the 2015 one's are a byte longer.
+fn off_message(vendor: u16, product: u16) -> Option<Vec<u8>> {
+    let (report, size) = match (vendor, product) {
+        (VALVE, 0x1302..=0x1305) => (1, 64),
+        (VALVE, 0x1102 | 0x1105 | 0x1106 | 0x1142) => (0, 65),
+        _ => return None,
+    };
+    let mut m = vec![report, 0x9f, 4, b'o', b'f', b'f', b'!'];
+    m.resize(size, 0);
+    Some(m)
+}
+
 /// Every joystick SDL can see, for `padkit devices`. Starts its own SDL, so
 /// it works with or without a running agent.
 pub fn list_devices() -> Result<String, String> {
@@ -266,6 +279,22 @@ impl Input {
         }
     }
 
+    /// Turns the controller off, if it is one that takes that from a computer.
+    pub fn power_off(&self) -> Result<(), String> {
+        let (name, vendor, product, _) = self.identity().ok_or("no controller is connected")?;
+        let m = off_message(vendor, product).ok_or(format!("{name} can't be turned off from here"))?;
+        unsafe {
+            if SDL_GetGamepadConnectionState(self.gamepad) == SDL_JOYSTICK_CONNECTION_WIRED {
+                return Err("on its cable, the controller stays on".into());
+            }
+            SDL_RumbleGamepad(self.gamepad, 0, 0, 0);
+            if !SDL_SendGamepadEffect(self.gamepad, m.as_ptr().cast(), m.len() as i32) {
+                return Err(format!("the controller didn't take it: {}", cstr(SDL_GetError())));
+            }
+        }
+        Ok(())
+    }
+
     /// Its name, vendor and product ids, and link and battery in words.
     pub fn identity(&self) -> Option<(String, u16, u16, String)> {
         let g = self.gamepad;
@@ -274,6 +303,9 @@ impl Input {
         }
         unsafe {
             let link = match SDL_GetGamepadConnectionState(g) {
+                // The 2026 Steam Controller switches between these two.
+                _ if SDL_GetGamepadVendor(g) == VALVE && SDL_GetGamepadProduct(g) == 0x1303 => "Bluetooth",
+                _ if SDL_GetGamepadVendor(g) == VALVE && SDL_GetGamepadProduct(g) == 0x1304 => "Puck",
                 SDL_JOYSTICK_CONNECTION_WIRED => "wired",
                 SDL_JOYSTICK_CONNECTION_WIRELESS => "wireless",
                 _ => "connected",
@@ -308,6 +340,17 @@ mod tests {
     fn a_lone_touchpad_is_the_pointer() {
         assert_eq!(pad_slot(0, 1), 1, "DualSense");
         assert_eq!([pad_slot(0, 2), pad_slot(1, 2)], [0, 1], "Steam Controller");
+    }
+
+    #[test]
+    fn only_steam_controllers_take_the_off_message() {
+        for product in [0x1302, 0x1303, 0x1304, 0x1305] {
+            let m = off_message(VALVE, product).unwrap();
+            assert_eq!((m.len(), &m[..7]), (64, &b"\x01\x9f\x04off!"[..]));
+        }
+        assert_eq!(off_message(VALVE, 0x1142).unwrap().len(), 65);
+        assert_eq!(off_message(VALVE, 0x1205), None, "a Steam Deck");
+        assert_eq!(off_message(0x054c, 0x1303), None);
     }
 
     #[test]

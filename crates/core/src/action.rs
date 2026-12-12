@@ -203,7 +203,7 @@ named! {
     /// Things every desktop can do, each in its own way.
     System {
         Overview "Overview", ShowDesktop "ShowDesktop", AppWindows "AppWindows", Launcher "Launcher",
-        Keyboard "Keyboard", Back "Back", Forward "Forward",
+        Keyboard "Keyboard", Back "Back", Forward "Forward", ControllerOff "ControllerOff",
     }
 }
 
@@ -214,6 +214,8 @@ impl System {
         use Platform::*;
         use System::*;
         Some(match (self, p) {
+            // Goes to the controller, not the computer.
+            (ControllerOff, _) => return None,
             (Overview, Mac) | (ShowDesktop, Mac) | (AppWindows, Mac) => return None,
             (Overview, Windows) | (AppWindows, Windows) => &["Super", "Tab"],
             (Overview, Linux) | (AppWindows, Linux) | (Launcher, Linux) => &["Super"],

@@ -60,6 +60,22 @@ padkit reads controllers with [SDL3](https://libsdl.org), as many games do, so
 this list is what SDL supports. By hand, so far, only the 2026 Steam Controller
 has been tried for long. [Tell us](../../issues) how yours does.
 
+### Steam Controller: off, Bluetooth and Puck
+
+**Guide + Y** turns it off at once, as in Steam. To switch how it connects, do
+that, then hold:
+
+| | 2 seconds | 5 seconds |
+|---|---|---|
+| **A + R1 + Steam** | Puck | |
+| **B + R1 + Steam** | Bluetooth | Bluetooth, pairing anew |
+
+L1 instead of R1 is a second slot of each, for another computer. By
+[Valve's list](https://help.steampowered.com/en/faqs/view/345E-F55E-E96C-E0CF), it
+only switches while turning on, so this can't be one step. The exception is the
+cable: hold Steam as you plug it in. Pairing with another Puck takes Steam, once.
+padkit picks the controller up again by itself, however it connects.
+
 \* Over Bluetooth on a Mac. Windows and Linux don't always pass them on.
 
 ## Install
@@ -118,6 +134,7 @@ Quit Steam or turn Steam Input off for that controller.
 | Left trackpad | scrolls | the same |
 | Hold L4 / R4, if it has them | copy, paste, undo, tabs / the number keys | the same, or what the game's layout says |
 | Hold Guide | clicks, media, windows; RB and LB switch apps | the same |
+| Guide + Y | turns a Steam Controller off | the same |
 | Tap Guide | the on-screen keyboard | the Xbox button |
 
 Change it in the app or in `~/.config/padkit/layout.json`, which looks like
@@ -133,6 +150,16 @@ every system (`Mod` is Cmd on a Mac and Ctrl elsewhere), so it can live in your
 dotfiles. The library belongs to everyone:
 [adding a game](docs/library.md) takes a line.
 
+### Or have an agent do it
+
+`padkit guide` prints all an AI agent needs to know, and `padkit apply` takes
+the part of a layout it writes. It changes only what that part names, checks it
+for every system first, says what changed, and can run any number of times:
+
+```
+echo '{ "profiles": [{ "name": "Desktop", "map": { "X": "Mod+C" } }] }' | padkit apply -
+```
+
 ## Commands
 
 ```
@@ -141,6 +168,7 @@ padkit start | stop         run it now and at every login, or no longer
 padkit status               what it sees and what is in the way
 padkit verify               ask the system what it may not do
 padkit check                find mistakes in the layout, for every system
+padkit apply FILE           fold part of a layout into yours
 padkit show [PROFILE|GAME]  what a profile does, as text
 padkit monitor              print what you press and what that does
 ```

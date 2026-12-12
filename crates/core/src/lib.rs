@@ -3,6 +3,7 @@
 //! matching. No OS calls live here, so all of it is tested on any machine.
 
 pub mod action;
+mod apply;
 pub mod control;
 pub mod edit;
 pub mod engine;

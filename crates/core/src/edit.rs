@@ -27,11 +27,11 @@ impl Document {
         Layout::from_value(&self.0, p).map(|l| (l, pretty(&self.0))).map_err(|e| e.0)
     }
 
-    fn profiles(&mut self) -> R<&mut Vec<Value>> {
+    pub(crate) fn profiles(&mut self) -> R<&mut Vec<Value>> {
         self.0.get_mut("profiles").and_then(Value::as_array_mut).ok_or("the layout has no profiles".into())
     }
 
-    fn profile(&mut self, name: &str) -> R<&mut Map<String, Value>> {
+    pub(crate) fn profile(&mut self, name: &str) -> R<&mut Map<String, Value>> {
         self.profiles()?
             .iter_mut()
             .find(|p| is_named(p, name))
@@ -317,11 +317,11 @@ pub fn is_wildcard(app: &str) -> bool {
     app == ANY_GAME || app == ANY_APP
 }
 
-fn is_named(v: &Value, name: &str) -> bool {
+pub(crate) fn is_named(v: &Value, name: &str) -> bool {
     v.get("name").and_then(Value::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name))
 }
 
-fn section<'a>(root: &'a mut Value, name: &str) -> R<&'a mut Map<String, Value>> {
+pub(crate) fn section<'a>(root: &'a mut Value, name: &str) -> R<&'a mut Map<String, Value>> {
     let o = root.as_object_mut().ok_or("the layout is not an object")?;
     if !o.contains_key(name) {
         insert_before(o, "profiles", name, Value::Object(Map::new()));
@@ -347,7 +347,7 @@ pub fn pretty(v: &Value) -> String {
     s
 }
 
-fn inline(v: &Value) -> String {
+pub(crate) fn inline(v: &Value) -> String {
     match v {
         Value::Object(o) if o.is_empty() => "{}".into(),
         Value::Object(o) => {

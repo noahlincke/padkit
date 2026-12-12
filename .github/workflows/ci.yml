@@ -86,4 +86,14 @@ jobs:
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: scripts/prove-offline.sh --build-only
+      - name: install it where it never was, again over itself, and take it out
+        env: { PADKIT_SIGN_IDENTITY: "-" }
+        run: |
+          scripts/install-macos.sh --no-build
+          scripts/install-macos.sh --no-build
+          ~/.local/bin/padkit ping
+          scripts/install-macos.sh --uninstall
+          for f in ~/Applications/padkit.app ~/.local/bin/padkit ~/Library/LaunchAgents/org.lincke.padkit.plist; do
+            if [ -e "$f" ]; then echo "left behind: $f"; exit 1; fi
+          done
       - run: cargo clippy --locked --all-targets -- -D warnings
