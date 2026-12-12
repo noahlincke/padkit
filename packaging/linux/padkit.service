@@ -1,0 +1,15 @@
+[Unit]
+Description=padkit controller mapper
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/padkit agent
+Restart=on-failure
+RestartSec=2
+# padkit seals itself; this is a second lock on the same door.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

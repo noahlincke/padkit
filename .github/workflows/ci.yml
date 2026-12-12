@@ -1,30 +1,90 @@
 name: ci
 on:
   push:
-    branches: [master]
   pull_request:
+    types: [opened, reopened, ready_for_review]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  macos:
-    runs-on: macos-latest
+  linux:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: brew install sdl3
+      - name: what SDL is built with
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qqy xvfb libudev-dev libusb-1.0-0-dev libdbus-1-dev libx11-dev libxext-dev libxcursor-dev libxi-dev \
+            libxrandr-dev libxss-dev libxtst-dev libxfixes-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
+            libgl-dev libegl-dev linux-modules-extra-$(uname -r)
+      - uses: actions/cache@v4
+        with:
+          path: vendor
+          key: sdl-linux-${{ hashFiles('scripts/fetch-sdl3.sh') }}
+      - run: scripts/fetch-sdl3.sh
+      - run: echo "LD_LIBRARY_PATH=$(echo $PWD/vendor/sdl3-linux/*)" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: open up the input devices
+        run: |
+          sudo modprobe uinput
+          sudo modprobe evdev || true
+          echo 'KERNEL=="uinput|event*|js*", MODE="0666"' | sudo tee /etc/udev/rules.d/99-test.rules
+          sudo udevadm control --reload
+          sudo chmod 666 /dev/uinput
+      - name: test
+        env: { PADKIT_TEST_UINPUT: 1, PADKIT_TEST_X11: 1 }
+        run: xvfb-run -a cargo test --locked
+      - name: a controller, the sealed agent, a keyboard
+        run: xvfb-run -a scripts/test-linux-agent.sh
+      - run: cargo build --locked --release
+      - run: scripts/prove-offline.sh --build-only
+
+  windows:
+    runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/fetch-sdl3.ps1
+      - run: Add-Content $env:GITHUB_PATH "$PWD\vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin"
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
-      - name: padkit can't reach the network
-        run: scripts/prove-offline.sh --build-only
-  windows:
-    runs-on: windows-latest
+      - run: scripts/prove-offline.ps1 -BuildOnly
+      - name: install it, then ask Windows about it
+        run: |
+          scripts/install-windows.ps1 -NoBuild
+          $exe = "$env:LOCALAPPDATA\padkit\bin\padkit.exe"
+          if (-not (Get-Process padkit -ErrorAction SilentlyContinue)) {
+            "no logon session here for the task, so starting the agent directly"
+            Start-Process $exe 'agent' -NoNewWindow
+            Start-Sleep 2
+          }
+          & $exe status
+          & $exe verify
+          if ($LASTEXITCODE -ne 0) { throw 'not sealed' }
+          scripts/prove-offline.ps1
+          scripts/install-windows.ps1 -Uninstall
+
+  macos:
+    # Costs ten times what Linux does, so only for what is about to be merged.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
-      - run: scripts/fetch-sdl3.ps1
-        shell: pwsh
-      - name: test
-        shell: pwsh
-        run: |
-          $env:PATH = "$PWD\vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin;$env:PATH"
-          cargo +stable-x86_64-pc-windows-gnu test --locked
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/fetch-sdl3.sh
+      - run: echo "DYLD_FALLBACK_LIBRARY_PATH=$(echo $PWD/vendor/sdl3-macos/*)" >> "$GITHUB_ENV"
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - run: scripts/prove-offline.sh --build-only

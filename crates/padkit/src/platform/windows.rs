@@ -3,8 +3,8 @@
 //! for profile matching.
 
 use super::Backend;
-use padkit_core::names::{self, Platform};
-use padkit_core::{AppInfo, Output, PadState};
+use padkit_core::action::{Act, Key, MouseButton, PadButton};
+use padkit_core::{AppInfo, Output, PadState, Platform};
 use std::collections::BTreeSet;
 use std::sync::mpsc;
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
@@ -16,18 +16,28 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 
+/// The virtual pad: an Xbox 360 pad's second revision, which every game knows
+/// and nobody plugs in, so padkit can tell its own pad from a real one.
+const OWN_PAD: vigem_client::TargetId = vigem_client::TargetId { vendor: 0x045E, product: 0x028F };
+
 /// Wheel units per scroll pixel: one notch (120) is about 50 pixels.
 const WHEEL_PER_PIXEL: f64 = 2.4;
 
+pub fn diagnostics() -> Vec<String> {
+    match super::seal::firewall_blocks_this() {
+        true => vec![],
+        false => vec!["run scripts\\install-windows.ps1 to have Windows Firewall block padkit".into()],
+    }
+}
+
 pub struct Windows {
     live: bool,
-    held: BTreeSet<String>,
+    held: BTreeSet<Act>,
     rest: (f64, f64),
     wheel_rest: (f64, f64),
     pad: Option<VPad>,
     pad_error: Option<String>,
     rumble: Option<mpsc::Receiver<(u8, u8)>>,
-    warned: BTreeSet<String>,
 }
 
 struct VPad {
@@ -49,7 +59,6 @@ impl Windows {
             pad: None,
             pad_error: None,
             rumble: None,
-            warned: BTreeSet::new(),
         }
     }
 
@@ -84,35 +93,28 @@ impl Windows {
         }
     }
 
-    fn button(&mut self, target: &str, down: bool) {
-        if let Some(k) = target.strip_prefix("Key.") {
-            match names::win_vk(k) {
-                Some(vk) => self.send(&[self.key(vk, down)]),
-                None => self.warn(target),
+    fn press(&mut self, a: Act, down: bool) {
+        match a {
+            Act::Key(k) => {
+                let Some(vk) = k.windows() else { return };
+                self.send(&[self.key(vk, down)]);
             }
-        } else if let Some(m) = target.strip_prefix("Mouse.") {
-            let (d, u, data) = match m {
-                "Left" => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, 0),
-                "Right" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, 0),
-                "Middle" => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 0),
-                "Back" => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, 1),
-                "Forward" => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, 2),
-                _ => return self.warn(target),
-            };
-            self.send(&[Self::mouse(if down { d } else { u }, data, 0, 0)]);
-        } else {
-            self.warn(target);
+            Act::Mouse(m) => {
+                let (d, u, data) = match m {
+                    MouseButton::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, 0),
+                    MouseButton::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, 0),
+                    MouseButton::Middle => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, 0),
+                    MouseButton::Back => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, 1),
+                    MouseButton::Forward => (MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, 2),
+                };
+                self.send(&[Self::mouse(if down { d } else { u }, data, 0, 0)]);
+            }
+            _ => return,
         }
         if down {
-            self.held.insert(target.into());
+            self.held.insert(a);
         } else {
-            self.held.remove(target);
-        }
-    }
-
-    fn warn(&mut self, what: &str) {
-        if self.warned.insert(what.into()) {
-            crate::log(&format!("no Windows output for {what}"));
+            self.held.remove(&a);
         }
     }
 
@@ -143,7 +145,7 @@ impl Windows {
     fn connect_pad(&mut self) {
         let attempt = || -> Result<VPad, String> {
             let client = vigem_client::Client::connect().map_err(|e| format!("ViGEmBus: {e:?}"))?;
-            let mut target = vigem_client::Xbox360Wired::new(client, vigem_client::TargetId::XBOX360_WIRED);
+            let mut target = vigem_client::Xbox360Wired::new(client, OWN_PAD);
             target.plugin().map_err(|e| format!("plugin: {e:?}"))?;
             target.wait_ready().map_err(|e| format!("wait_ready: {e:?}"))?;
             Ok(VPad { target, last: None })
@@ -178,28 +180,23 @@ impl Windows {
 fn xgamepad(s: &PadState) -> vigem_client::XGamepad {
     use vigem_client::XButtons as B;
     let bits = [
-        ("DPadUp", B::UP), ("DPadDown", B::DOWN), ("DPadLeft", B::LEFT), ("DPadRight", B::RIGHT),
-        ("ButtonStart", B::START), ("ButtonBack", B::BACK), ("LeftThumbButton", B::LTHUMB),
-        ("RightThumbButton", B::RTHUMB), ("LeftShoulder", B::LB), ("RightShoulder", B::RB),
-        ("ButtonGuide", B::GUIDE), ("ButtonA", B::A), ("ButtonB", B::B), ("ButtonX", B::X), ("ButtonY", B::Y),
+        (PadButton::DUp, B::UP), (PadButton::DDown, B::DOWN), (PadButton::DLeft, B::LEFT), (PadButton::DRight, B::RIGHT),
+        (PadButton::Menu, B::START), (PadButton::View, B::BACK), (PadButton::LS, B::LTHUMB), (PadButton::RS, B::RTHUMB),
+        (PadButton::LB, B::LB), (PadButton::RB, B::RB), (PadButton::Guide, B::GUIDE), (PadButton::A, B::A),
+        (PadButton::B, B::B), (PadButton::X, B::X), (PadButton::Y, B::Y),
     ];
-    let mut raw = 0u16;
-    for (name, bit) in bits {
-        if s.has(name) {
-            raw |= bit;
-        }
-    }
+    let raw = bits.iter().filter(|(b, _)| s.has(*b)).fold(0, |a, (_, bit)| a | bit);
     // XInput's Y is up-positive; the engine's (SDL's) is down-positive.
     let stick = |v: f64| (v.clamp(-1.0, 1.0) * 32767.0).round() as i16;
     let trig = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     vigem_client::XGamepad {
         buttons: vigem_client::XButtons { raw },
-        left_trigger: trig(s.axis("LeftTrigger")),
-        right_trigger: trig(s.axis("RightTrigger")),
-        thumb_lx: stick(s.axis("LeftThumbAxisX")),
-        thumb_ly: stick(-s.axis("LeftThumbAxisY")),
-        thumb_rx: stick(s.axis("RightThumbAxisX")),
-        thumb_ry: stick(-s.axis("RightThumbAxisY")),
+        left_trigger: trig(s.triggers[0]),
+        right_trigger: trig(s.triggers[1]),
+        thumb_lx: stick(s.sticks[0]),
+        thumb_ly: stick(-s.sticks[1]),
+        thumb_rx: stick(s.sticks[2]),
+        thumb_ry: stick(-s.sticks[3]),
     }
 }
 
@@ -211,16 +208,16 @@ impl Backend for Windows {
     fn perform(&mut self, outs: &[Output]) {
         for o in outs {
             match o {
-                Output::Down(t) => self.button(t, true),
-                Output::Up(t) => self.button(t, false),
-                Output::Action(a) => {
-                    if a == names::KEYBOARD_ACTION {
-                        if self.live {
-                            let _ = std::process::Command::new("osk.exe").spawn();
-                        }
-                    } else {
-                        self.warn(a);
-                    }
+                Output::Down(a) => self.press(*a, true),
+                Output::Up(a) => self.press(*a, false),
+                // Every system action is a shortcut here, the on-screen
+                // keyboard too, so nothing has to be started.
+                Output::System(s) => {
+                    let keys = s.keys(Platform::Windows).into_iter().flatten();
+                    let keys: Vec<u16> = keys.filter_map(|k| Key::parse(k, Platform::Windows)?.windows()).collect();
+                    let mut all: Vec<INPUT> = keys.iter().map(|k| self.key(*k, true)).collect();
+                    all.extend(keys.iter().rev().map(|k| self.key(*k, false)));
+                    self.send(&all);
                 }
                 Output::Move(dx, dy) => {
                     let x = dx + self.rest.0;
@@ -252,9 +249,9 @@ impl Backend for Windows {
     }
 
     fn release_everything(&mut self) {
-        let held: Vec<String> = self.held.iter().cloned().collect();
-        for t in held.iter().filter(|t| !names::is_modifier(t)).chain(held.iter().filter(|t| names::is_modifier(t))) {
-            self.button(t, false);
+        let (modifiers, plain): (Vec<Act>, Vec<Act>) = self.held.iter().partition(|a| a.is_modifier());
+        for a in plain.into_iter().chain(modifiers) {
+            self.press(a, false);
         }
     }
 
@@ -321,6 +318,14 @@ impl Backend for Windows {
         }
         // Held until the game changes it: a long duration, renewed by the next update.
         last.map(|(large, small)| ((large as u16) * 257, (small as u16) * 257, if large == 0 && small == 0 { 0 } else { 5000 }))
+    }
+
+    fn own_pad(&self) -> Option<(u16, u16)> {
+        Some((OWN_PAD.vendor, OWN_PAD.product))
+    }
+
+    fn needs(&self) -> Vec<String> {
+        diagnostics()
     }
 
     fn status(&self) -> Vec<String> {

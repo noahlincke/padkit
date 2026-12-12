@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
 # Checks that padkit can't reach the network, without trusting padkit to say so.
+# (Windows: prove-offline.ps1.)
 #
-#   prove-offline.sh               the source, the installed app and the running agent
-#   prove-offline.sh --build-only  the source and target/release/padkit (what CI runs)
+#   prove-offline.sh               the source, the installed program and the running agent
+#   prove-offline.sh --build-only  the source and target/release/padkit
+#   prove-offline.sh --agent PID   only a running agent
 #
 # 1. The dependencies are exactly the reviewed list below.
 # 2. Neither the program nor its SDL3 imports a name-lookup, HTTP or
 #    key-recording function.
-# 3. The macOS kernel says it refuses the running agent the network. This
-#    compiles a few lines of C that ask it, so no padkit code is involved.
+# 3. The system's kernel says it refuses the running agent the network. On the
+#    Mac this compiles a few lines of C that ask it, and on Linux it reads
+#    /proc, so no padkit code is involved.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 app="${PADKIT_APP:-$HOME/Applications/padkit.app}"
+mac="$([ "$(uname)" = Darwin ] && echo 1 || echo 0)"
+mode="${1:-}"
 fail=0
 ok() { echo "ok    $1"; }
 bad() { echo "FAIL  $1"; fail=1; }
 
+if [ "$mode" != "--agent" ]; then
 # A new dependency fails this until someone reviews it and adds it here.
 reviewed="block2 core-foundation core-foundation-sys equivalent foldhash hashbrown indexmap itoa libc memchr
 objc2 objc2-encode padkit padkit-core pkg-config proc-macro2 quote sdl3-sys serde serde_core serde_derive serde_json syn
@@ -26,27 +32,33 @@ crates="$(cd "$repo" && cargo tree --locked -e normal,build --target all --prefi
 extra="$(comm -23 <(echo "$crates") <(tr ' ' '\n' <<<"$reviewed" | sort -u))"
 if [ -z "$extra" ]; then ok "every dependency is on the reviewed list"; else bad "unreviewed dependencies: $(xargs <<<"$extra")"; fi
 
-if [ "${1:-}" = "--build-only" ]; then
+if [ "$mode" = "--build-only" ]; then
   bins=("$repo/target/release/padkit")
-else
+elif [ "$mac" = 1 ]; then
   bins=("$app/Contents/MacOS/padkit" "$app/Contents/Frameworks/libSDL3.0.dylib")
+else
+  bins=("$HOME/.local/bin/padkit" "$HOME/.local/lib/padkit/libSDL3.so.0")
 fi
 # socket() and connect() stay: the control channel is a Unix socket, and only
 # the kernel (step 3) can tell that apart from the internet.
-banned='_(getaddrinfo|gethostby.*|res_.*|DNSService.*|CFSocket.*|CFStream.*Host.*|CFHTTP.*|CFNetwork.*|CFURLConnection.*|nw_.*|curl_.*|CGEventTapCreate.*|OBJC_CLASS_\$_(NSURLSession|NSURLConnection|NSURLRequest|WKWebView).*)$'
+banned='_?(getaddrinfo|gethostby.*|res_.*|DNSService.*|CFSocket.*|CFStream.*Host.*|CFHTTP.*|CFNetwork.*|CFURLConnection.*|nw_.*|curl_.*|CGEventTapCreate.*|OBJC_CLASS_\$_(NSURLSession|NSURLConnection|NSURLRequest|WKWebView).*)$'
 for b in "${bins[@]}"; do
   [ -f "$b" ] || { bad "missing $b"; continue; }
-  imports="$(nm -u "$b")"
+  if [ "$mac" = 1 ]; then imports="$(nm -u "$b")"; else imports="$(nm -D --undefined-only "$b" | awk '{sub("@.*", "", $2); print $2}')"; fi
   hits="$(awk '{print $1}' <<<"$imports" | grep -E "^$banned" || true)"
   if [ -z "$hits" ]; then ok "$(basename "$b") imports nothing that looks up names, speaks HTTP or records keys"; else bad "$(basename "$b") imports $(xargs <<<"$hits")"; fi
 done
 
-if [ "${1:-}" != "--build-only" ]; then
-  # The agent launchd runs from the installed app.
-  pid="$(pgrep -f "^$app/Contents/MacOS/padkit agent" | head -1 || true)"
+fi
+
+if [ "$mode" != "--build-only" ]; then
+  # The agent the system started from the installed program.
+  if [ "$mode" = "--agent" ]; then pid="$2"
+  elif [ "$mac" = 1 ]; then pid="$(pgrep -f "^$app/Contents/MacOS/padkit agent" | head -1 || true)"
+  else pid="$(pgrep -f "^$HOME/.local/bin/padkit agent" | head -1 || true)"; fi
   if [ -z "$pid" ]; then
-    bad "no agent is running from $app"
-  else
+    bad "no agent is running"
+  elif [ "$mac" = 1 ]; then
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
     cat > "$tmp/ask.c" <<'C'
@@ -70,6 +82,13 @@ int main(int argc, char **argv) {
 C
     cc -o "$tmp/ask" "$tmp/ask.c"
     if "$tmp/ask" "$pid"; then ok "the kernel refuses the agent (pid $pid) the network"; else bad "the kernel does not refuse the agent (pid $pid) everything above"; fi
+  else
+    # Every thread is under a filter nothing can take off. What the filter
+    # refuses is tried out by the tests in seal_linux.rs.
+    loose="$(grep -L '^Seccomp:[[:space:]]*2$' /proc/"$pid"/task/*/status || true)"
+    if [ -z "$loose" ] && grep -q '^NoNewPrivs:[[:space:]]*1$' "/proc/$pid/status"; then ok "every thread of the agent (pid $pid) is sealed"; else bad "the agent (pid $pid) is not sealed: $loose"; fi
+    sockets="$(ss -H -a -n -p --inet 2>/dev/null | grep "pid=$pid," || true)"
+    if [ -z "$sockets" ]; then ok "the agent has no internet socket"; else bad "the agent has internet sockets: $sockets"; fi
   fi
 fi
 exit $fail
