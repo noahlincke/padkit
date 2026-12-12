@@ -12,7 +12,7 @@ pub fn home() -> PathBuf {
 
 /// ~/.config/padkit/layout.json everywhere, or $PADKIT_LAYOUT.
 pub fn layout() -> PathBuf {
-    env("PADKIT_LAYOUT").unwrap_or_else(|| home().join(".config/padkit/layout.json"))
+    env("PADKIT_LAYOUT").unwrap_or_else(|| home().join(".config").join("padkit").join("layout.json"))
 }
 
 /// The folder for sockets and other things that aren't the user's to edit.

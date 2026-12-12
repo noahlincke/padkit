@@ -87,7 +87,7 @@ C
     # refuses is tried out by the tests in seal_linux.rs.
     loose="$(grep -L '^Seccomp:[[:space:]]*2$' /proc/"$pid"/task/*/status || true)"
     if [ -z "$loose" ] && grep -q '^NoNewPrivs:[[:space:]]*1$' "/proc/$pid/status"; then ok "every thread of the agent (pid $pid) is sealed"; else bad "the agent (pid $pid) is not sealed: $loose"; fi
-    sockets="$(ss -H -a -n -p --inet 2>/dev/null | grep "pid=$pid," || true)"
+    sockets="$(ss -H -a -n -p -t -u -w 2>/dev/null | grep "pid=$pid," || true)"
     if [ -z "$sockets" ]; then ok "the agent has no internet socket"; else bad "the agent has internet sockets: $sockets"; fi
   fi
 fi

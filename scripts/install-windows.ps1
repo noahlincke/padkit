@@ -121,9 +121,6 @@ Copy-Item $files $bin -Force
 Get-ChildItem $bin | Unblock-File
 
 if (-not (Test-Path $layout)) { Invoke-Native $exe new-layout }
-Invoke-Native $exe check
-if ($LASTEXITCODE -ne 0) { throw 'fix the layout, then run this again' }
-
 # Administrator steps, only those still needed.
 $admin = @()
 if (-not (Test-Firewall)) {
@@ -136,6 +133,9 @@ if (-not (Test-Firewall)) {
 }
 if (Test-Path $hidhide) { foreach ($e in $exe, $appExe) { if (-not (Test-HidHideRegistered $e)) { $admin += "& '$hidhide' --app-reg '$e'" } } }
 Invoke-Elevated $admin
+
+Invoke-Native $exe check
+if ($LASTEXITCODE -ne 0) { throw 'fix the layout, then run this again' }
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath = $appExe
