@@ -4,7 +4,7 @@
 //! dongle or Bluetooth LE) turns the controller's own mouse/keyboard
 //! emulation off while open.
 
-use padkit_core::{InputFrame, Touch};
+use padkit_core::{Control, InputFrame, Touch};
 use sdl3_sys::everything::*;
 use std::ffi::CStr;
 use std::ptr;
@@ -13,38 +13,39 @@ use std::ptr;
 /// paddle 1, L4 = left paddle 1, R5 = right paddle 2, L5 = left paddle 2.
 /// Its mapping puts the left pad's click on TOUCHPAD and the right pad's
 /// on MISC2.
-const BUTTONS: [(&str, SDL_GamepadButton); 22] = [
-    ("A", SDL_GAMEPAD_BUTTON_SOUTH),
-    ("B", SDL_GAMEPAD_BUTTON_EAST),
-    ("X", SDL_GAMEPAD_BUTTON_WEST),
-    ("Y", SDL_GAMEPAD_BUTTON_NORTH),
-    ("LB", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
-    ("RB", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER),
-    ("View", SDL_GAMEPAD_BUTTON_BACK),
-    ("Menu", SDL_GAMEPAD_BUTTON_START),
-    ("LS", SDL_GAMEPAD_BUTTON_LEFT_STICK),
-    ("RS", SDL_GAMEPAD_BUTTON_RIGHT_STICK),
-    ("Steam", SDL_GAMEPAD_BUTTON_GUIDE),
-    ("QAM", SDL_GAMEPAD_BUTTON_MISC1),
-    ("R4", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1),
-    ("L4", SDL_GAMEPAD_BUTTON_LEFT_PADDLE1),
-    ("R5", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2),
-    ("L5", SDL_GAMEPAD_BUTTON_LEFT_PADDLE2),
-    ("DUp", SDL_GAMEPAD_BUTTON_DPAD_UP),
-    ("DDown", SDL_GAMEPAD_BUTTON_DPAD_DOWN),
-    ("DLeft", SDL_GAMEPAD_BUTTON_DPAD_LEFT),
-    ("DRight", SDL_GAMEPAD_BUTTON_DPAD_RIGHT),
-    ("LPadClick", SDL_GAMEPAD_BUTTON_TOUCHPAD),
-    ("RPadClick", SDL_GAMEPAD_BUTTON_MISC2),
+const BUTTONS: [(Control, SDL_GamepadButton); 22] = [
+    (Control::A, SDL_GAMEPAD_BUTTON_SOUTH),
+    (Control::B, SDL_GAMEPAD_BUTTON_EAST),
+    (Control::X, SDL_GAMEPAD_BUTTON_WEST),
+    (Control::Y, SDL_GAMEPAD_BUTTON_NORTH),
+    (Control::LB, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER),
+    (Control::RB, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER),
+    (Control::View, SDL_GAMEPAD_BUTTON_BACK),
+    (Control::Menu, SDL_GAMEPAD_BUTTON_START),
+    (Control::LS, SDL_GAMEPAD_BUTTON_LEFT_STICK),
+    (Control::RS, SDL_GAMEPAD_BUTTON_RIGHT_STICK),
+    (Control::Guide, SDL_GAMEPAD_BUTTON_GUIDE),
+    (Control::Share, SDL_GAMEPAD_BUTTON_MISC1),
+    (Control::R4, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1),
+    (Control::L4, SDL_GAMEPAD_BUTTON_LEFT_PADDLE1),
+    (Control::R5, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2),
+    (Control::L5, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2),
+    (Control::DUp, SDL_GAMEPAD_BUTTON_DPAD_UP),
+    (Control::DDown, SDL_GAMEPAD_BUTTON_DPAD_DOWN),
+    (Control::DLeft, SDL_GAMEPAD_BUTTON_DPAD_LEFT),
+    (Control::DRight, SDL_GAMEPAD_BUTTON_DPAD_RIGHT),
+    (Control::LPadClick, SDL_GAMEPAD_BUTTON_TOUCHPAD),
+    (Control::RPadClick, SDL_GAMEPAD_BUTTON_MISC2),
 ];
 
-const AXES: [(&str, SDL_GamepadAxis); 6] = [
-    ("LX", SDL_GAMEPAD_AXIS_LEFTX),
-    ("LY", SDL_GAMEPAD_AXIS_LEFTY),
-    ("RX", SDL_GAMEPAD_AXIS_RIGHTX),
-    ("RY", SDL_GAMEPAD_AXIS_RIGHTY),
-    ("LT", SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
-    ("RT", SDL_GAMEPAD_AXIS_RIGHT_TRIGGER),
+/// LX LY RX RY, then LT RT.
+const AXES: [SDL_GamepadAxis; 6] = [
+    SDL_GAMEPAD_AXIS_LEFTX,
+    SDL_GAMEPAD_AXIS_LEFTY,
+    SDL_GAMEPAD_AXIS_RIGHTX,
+    SDL_GAMEPAD_AXIS_RIGHTY,
+    SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
+    SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
 ];
 
 /// SDL mappings people have added for controllers SDL doesn't know.
@@ -86,7 +87,7 @@ const VALVE: u16 = 0x28de;
 /// it works with or without a running agent.
 pub fn list_devices() -> Result<String, String> {
     let mut input = Input::new();
-    input.start()?;
+    input.start(None)?;
     let mut out = String::new();
     unsafe {
         // Devices arrive as events during the first pumps.
@@ -128,20 +129,31 @@ pub fn list_devices() -> Result<String, String> {
     Ok(out)
 }
 
+/// How many of the joysticks SDL lists can be opened, for the seal's test.
+#[cfg(all(test, target_os = "macos"))]
+pub fn list_open() -> String {
+    unsafe {
+        let mut n = 0;
+        let ids = SDL_GetJoysticks(&mut n);
+        let open = (0..n.max(0) as usize).filter(|i| !SDL_OpenJoystick(*ids.add(*i)).is_null()).count();
+        format!("SDL opened {open} of {n} joysticks")
+    }
+}
+
 impl Input {
     pub fn new() -> Input {
         Input { gamepad: ptr::null_mut(), ready: false, events: 0 }
     }
 
-    pub fn start(&mut self) -> Result<(), String> {
+    pub fn start(&mut self, own_pad: Option<(u16, u16)>) -> Result<(), String> {
         unsafe {
             SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, c"1".as_ptr());
             SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAM, c"1".as_ptr());
             // Our own virtual pad comes back as an input; never read it.
-            #[cfg(windows)]
-            SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, c"0x045e/0x028e".as_ptr());
-            #[cfg(target_os = "macos")]
-            SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, c"0x045e/0x0b13".as_ptr());
+            if let Some((vendor, product)) = own_pad {
+                let id = std::ffi::CString::new(format!("0x{vendor:04x}/0x{product:04x}")).unwrap();
+                SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, id.as_ptr());
+            }
             if !SDL_Init(SDL_INIT_GAMEPAD) {
                 return Err(format!("SDL_Init failed: {}", cstr(SDL_GetError())));
             }
@@ -218,16 +230,18 @@ impl Input {
         }
         unsafe {
             let pads = SDL_GetNumGamepadTouchpads(g).min(2);
-            for (name, b) in BUTTONS {
+            for (c, b) in BUTTONS {
                 if SDL_GetGamepadButton(g, b) {
                     let lone_pad = pads == 1 && b == SDL_GAMEPAD_BUTTON_TOUCHPAD;
-                    f.buttons.insert(if lone_pad { "RPadClick" } else { name }.into());
+                    f.buttons.insert(if lone_pad { Control::RPadClick } else { c });
                 }
             }
-            for (name, a) in AXES {
-                let v = SDL_GetGamepadAxis(g, a) as f64;
-                let n = if name.ends_with('T') { (v / 32767.0).max(0.0) } else { (v / 32767.0).max(-1.0) };
-                f.axes.insert(name.into(), n);
+            for (i, a) in AXES.into_iter().enumerate() {
+                let v = SDL_GetGamepadAxis(g, a) as f64 / 32767.0;
+                match i.checked_sub(4) {
+                    None => f.sticks[i] = v.max(-1.0),
+                    Some(t) => f.triggers[t] = v.max(0.0),
+                }
             }
             for pad in 0..pads {
                 let (mut down, mut x, mut y, mut p) = (false, 0f32, 0f32, 0f32);
@@ -248,22 +262,29 @@ impl Input {
         }
     }
 
-    pub fn describe(&self) -> String {
+    /// Its name, vendor and product ids, and link and battery in words.
+    pub fn identity(&self) -> Option<(String, u16, u16, String)> {
         let g = self.gamepad;
         if g.is_null() {
-            return "no controller".into();
+            return None;
         }
         unsafe {
-            let name = cstr(SDL_GetGamepadName(g));
-            let conn = match SDL_GetGamepadConnectionState(g) {
-                SDL_JOYSTICK_CONNECTION_WIRED => "wired/dongle",
+            let link = match SDL_GetGamepadConnectionState(g) {
+                SDL_JOYSTICK_CONNECTION_WIRED => "wired",
                 SDL_JOYSTICK_CONNECTION_WIRELESS => "wireless",
-                _ => "unknown link",
+                _ => "connected",
             };
             let mut pct: i32 = -1;
             SDL_GetGamepadPowerInfo(g, &mut pct);
             let battery = if pct >= 0 { format!(", battery {pct}%") } else { String::new() };
-            format!("{name} [{:04x}:{:04x}, {conn}{battery}]", SDL_GetGamepadVendor(g), SDL_GetGamepadProduct(g))
+            Some((cstr(SDL_GetGamepadName(g)), SDL_GetGamepadVendor(g), SDL_GetGamepadProduct(g), format!("{link}{battery}")))
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match self.identity() {
+            Some((name, vendor, product, link)) => format!("{name} [{vendor:04x}:{product:04x}, {link}]"),
+            None => "no controller".into(),
         }
     }
 }

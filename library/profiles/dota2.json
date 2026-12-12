@@ -1,0 +1,25 @@
+{
+  "note": "Dota 2 without lifting the left thumb: the stick points around the hero and right-clicks, the right stick aims a spell. X Y B RB are Q W E R, A is D, LB is F, RT clicks and LT right-clicks. Hold R4 for items, L4 to level up. Lock the camera to your hero in Dota's settings.",
+  "clickToMove": {
+    "walk": "LeftStick", "with": "RightClick", "repeatMs": 110, "radius": 0.16,
+    "aim": "RightStick", "aimRadius": [0.06, 0.4], "center": [0.5, 0.47], "deadzone": 0.22,
+    "pauseAfter": ["Q", "W", "E", "R", "D", "F", "Z", "X", "C", "V", "B", "N", "T"], "pauseMs": 900
+  },
+  "map": {
+    "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick", "LeftPad": "ScrollVertical",
+    "RT": "LeftClick", "LT": "RightClick", "X": "Q", "Y": "W", "B": "E", "RB": "R", "A": "D", "LB": "F",
+    "LS": "Alt", "RS": "T", "DPad.Left": "Z", "DPad.Up": "X", "DPad.Right": "C", "DPad.Down": "V",
+    "View": "F1", "Menu": "Esc", "L5": "Esc", "R5": "Shift", "Guide.Tap": "Keyboard"
+  },
+  "layers": [
+    "System", "App switcher",
+    {
+      "name": "Items", "hold": "R4",
+      "map": { "X": "Z", "Y": "X", "A": "C", "B": "V", "LB": "B", "RB": "N" }
+    },
+    {
+      "name": "Level up", "hold": "L4",
+      "map": { "A": "Enter", "X": "Ctrl+Q", "Y": "Ctrl+W", "B": "Ctrl+E", "RB": "Ctrl+R", "LB": "Ctrl+D", "View": "F11" }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "note": "Path of Exile without its controller mode: the left stick walks (put the Move skill on the middle-mouse slot), the right stick aims, the right pad is a mouse for the stash. X Y B RB RT are Q W E R T; hold LT for the second bar. D-pad and LB are flasks 1-5.",
+  "clickToMove": {
+    "walk": "LeftStick", "with": "MiddleClick", "radius": 0.2,
+    "aim": "RightStick", "aimRadius": [0.08, 0.38], "center": [0.5, 0.45]
+  },
+  "map": {
+    "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick", "LeftPad": "ScrollVertical",
+    "A": "LeftClick", "X": "Q", "Y": "W", "B": "E", "RB": "R", "RT": "T",
+    "DPad.Left": "1", "DPad.Up": "2", "DPad.Right": "3", "DPad.Down": "4", "LB": "5",
+    "LS": "Alt", "RS": "X", "View": "Tab", "Menu": "Esc", "L5": "Esc", "R5": "Shift", "Guide.Tap": "Keyboard"
+  },
+  "layers": [
+    "System", "App switcher", "Numbers",
+    {
+      "name": "Menus", "hold": "L4",
+      "map": {
+        "A": "Enter", "X": "I", "Y": "C", "B": "M", "DPad.Up": "S", "DPad.Right": "P", "DPad.Down": "J",
+        "DPad.Left": "Tab", "LB": "U", "RB": "G"
+      }
+    },
+    {
+      "name": "Second bar", "hold": "LT",
+      "map": { "A": "RightClick", "X": "Ctrl+Q", "Y": "Ctrl+W", "B": "Ctrl+E", "RB": "Ctrl+R", "RT": "Ctrl+T" }
+    }
+  ]
+}

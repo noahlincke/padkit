@@ -1,0 +1,6 @@
+{
+  "note": "The game's own controller support, untouched. Hold Guide for the computer; tap it for the Xbox button.",
+  "gamepad": true,
+  "map": { "Guide.Tap": "Xbox.Guide" },
+  "layers": ["System", "App switcher"]
+}

@@ -2,7 +2,7 @@
 //! follows the finger, a light short touch that barely moves is a tap, and
 //! a flick keeps gliding.
 
-use crate::layout::TouchpadSettings;
+use crate::layout::Settings;
 
 /// A finger on a pad, 0..1 across and down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,8 +29,10 @@ pub struct Step {
 
 #[derive(Clone, Debug)]
 pub struct PadTracker {
-    pub settings: TouchpadSettings,
-    pub friction: f64,
+    glide: bool,
+    friction: f64,
+    tap_ms: f64,
+    tap_motion: f64,
     touching: bool,
     last: Touch,
     start: Touch,
@@ -44,10 +46,12 @@ pub struct PadTracker {
 }
 
 impl PadTracker {
-    pub fn new(settings: TouchpadSettings, friction: f64) -> PadTracker {
+    pub fn new(s: &Settings) -> PadTracker {
         PadTracker {
-            settings,
-            friction,
+            glide: s.glide,
+            friction: s.glide_friction,
+            tap_ms: s.pad_tap_ms,
+            tap_motion: s.pad_tap_motion,
             touching: false,
             last: Touch::new(0.0, 0.0),
             start: Touch::new(0.0, 0.0),
@@ -88,12 +92,10 @@ impl PadTracker {
                 if click {
                     self.clicked = true;
                 }
-                if self.settings.jitter_reduction {
-                    // Average with the last step and drop sensor noise.
-                    let avg = ((d.0 + self.prev_delta.0) / 2.0, (d.1 + self.prev_delta.1) / 2.0);
-                    self.prev_delta = d;
-                    d = if avg.0.hypot(avg.1) < 0.0006 { (0.0, 0.0) } else { avg };
-                }
+                // Average with the last step and drop sensor noise.
+                let avg = ((d.0 + self.prev_delta.0) / 2.0, (d.1 + self.prev_delta.1) / 2.0);
+                self.prev_delta = d;
+                d = if avg.0.hypot(avg.1) < 0.0006 { (0.0, 0.0) } else { avg };
                 if dt > 0.0 {
                     self.velocity = (self.velocity.0 * 0.6 + d.0 / dt * 0.4, self.velocity.1 * 0.6 + d.1 / dt * 0.4);
                     s.speed = d.0.hypot(d.1) / dt;
@@ -103,10 +105,10 @@ impl PadTracker {
             }
         } else if self.touching {
             self.touching = false;
-            let quick = (now - self.down_at) * 1000.0 <= self.settings.tap_time_window_ms;
-            if self.settings.enable_taps && quick && self.max_dist <= self.settings.tap_max_motion && !self.clicked {
+            let quick = (now - self.down_at) * 1000.0 <= self.tap_ms;
+            if quick && self.max_dist <= self.tap_motion && !self.clicked {
                 self.tap_until = now + 0.03;
-            } else if self.settings.momentum && self.velocity.0.hypot(self.velocity.1) > 0.5 {
+            } else if self.glide && self.velocity.0.hypot(self.velocity.1) > 0.5 {
                 self.momentum = self.velocity;
             }
         } else if self.momentum != (0.0, 0.0) {

@@ -1,0 +1,12 @@
+{
+  "note": "An Xbox pad with the D-pad on the grips too (L4 left, R4 right, L5 up, R5 down), so the left thumb stays on the stick.",
+  "gamepad": true,
+  "map": {
+    "Guide.Tap": "Xbox.Guide",
+    "L4": "Xbox.DPad.Left",
+    "R4": "Xbox.DPad.Right",
+    "L5": "Xbox.DPad.Up",
+    "R5": "Xbox.DPad.Down"
+  },
+  "layers": ["System", "App switcher"]
+}

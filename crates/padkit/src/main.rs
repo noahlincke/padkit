@@ -4,7 +4,9 @@ mod agent;
 mod control;
 mod describe;
 mod input;
+mod paths;
 mod platform;
+mod state;
 
 use padkit_core::{Layout, Platform};
 use std::io::Write;
@@ -43,15 +45,6 @@ fn timestamp(secs: u64) -> String {
     format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}Z", s / 3600, s % 3600 / 60, s % 60)
 }
 
-/// ~/.config/padkit/layout.json on both platforms, or $PADKIT_LAYOUT.
-fn default_layout() -> PathBuf {
-    if let Ok(p) = std::env::var("PADKIT_LAYOUT") {
-        return p.into();
-    }
-    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or(".".into());
-    PathBuf::from(home).join(".config").join("padkit").join("layout.json")
-}
-
 const USAGE: &str = "padkit: your controller from one layout file, on macOS and Windows.
 
   padkit agent [--layout FILE] [--log FILE] [--dry-run]   run the mapper
@@ -68,7 +61,7 @@ The layout is ~/.config/padkit/layout.json unless --layout or $PADKIT_LAYOUT say
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut layout = default_layout();
+    let mut layout = paths::layout();
     let mut log_file: Option<PathBuf> = None;
     let mut dry_run = false;
     let mut rest = vec![];
@@ -102,7 +95,7 @@ fn main() {
             agent::Agent::new(layout, log_file, dry_run).run()
         }
         "check" => check(&layout),
-        "show" => show(&layout, arg.as_deref()),
+        "show" => agent::show(&layout, arg.as_deref()).map(|s| println!("{s}")),
         "devices" => input::list_devices().map(|s| print!("{s}")),
         "status" => control::send(&cmd).map_err(|e| {
             let mut lines = vec![e, format!("layout: {}", layout.display())];
@@ -110,7 +103,7 @@ fn main() {
             lines.join("\n")
         }),
         "verify" => verify(),
-        "monitor" | "reload" | "apply" | "release" | "quit" | "ping" => control::send(&cmd),
+        "monitor" | "watch" | "reload" | "release" | "quit" | "ping" => control::send(&cmd),
         "profile" => control::send(&match arg {
             Some(a) => format!("profile {a}"),
             None => "profile".into(),
@@ -147,14 +140,10 @@ fn verify() -> Result<(), String> {
 
 fn check(path: &Path) -> Result<(), String> {
     let mut failed = false;
-    for platform in [Platform::Windows, Platform::Mac] {
+    for platform in Platform::ALL {
         match Layout::load(path, platform) {
             Ok(l) => {
-                let names: Vec<String> = l
-                    .profiles
-                    .iter()
-                    .map(|p| format!("{}{}", p.name, if p.ring.is_some() { " (ring)" } else { "" }))
-                    .collect();
+                let names: Vec<&str> = l.profiles.iter().map(|p| p.name.as_str()).collect();
                 println!("{platform:?}: {}", names.join(", "));
                 for n in &l.notes {
                     println!("  note: {n}");
@@ -174,14 +163,4 @@ fn check(path: &Path) -> Result<(), String> {
     } else {
         Ok(())
     }
-}
-
-fn show(path: &Path, profile: Option<&str>) -> Result<(), String> {
-    let l = Layout::load(path, Platform::current()).map_err(|e| e.0)?;
-    let p = match profile {
-        Some(n) => l.profile(n).ok_or(format!("no profile '{n}'"))?,
-        None => l.default_profile(),
-    };
-    println!("{}", describe::profile(p, &l));
-    Ok(())
 }

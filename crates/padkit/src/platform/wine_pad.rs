@@ -3,31 +3,29 @@
 //! IOHIDUserDevice pad it needs no entitlement, so it works with SIP on, but
 //! only Wine games see it.
 
+use padkit_core::action::PadButton;
 use padkit_core::PadState;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
 /// In SDL_GameControllerButton order: bit n is button n.
-const BUTTONS: [&str; 15] = [
-    "ButtonA", "ButtonB", "ButtonX", "ButtonY", "ButtonBack", "ButtonGuide", "ButtonStart", "LeftThumbButton",
-    "RightThumbButton", "LeftShoulder", "RightShoulder", "DPadUp", "DPadDown", "DPadLeft", "DPadRight",
-];
+const BUTTONS: [PadButton; 15] = {
+    use PadButton::*;
+    [A, B, X, Y, View, Guide, Menu, LS, RS, LB, RB, DUp, DDown, DLeft, DRight]
+};
 
 /// "PKP1", buttons u16, zero u16, then LX LY RX RY LT RT as i16 (Y down
 /// positive; a trigger rests at -32768).
 fn encode(s: &PadState) -> [u8; 20] {
     let mut m = [0u8; 20];
     m[..4].copy_from_slice(b"PKP1");
-    let bits = BUTTONS.iter().enumerate().filter(|(_, b)| s.has(b)).fold(0u16, |a, (i, _)| a | 1 << i);
+    let bits = BUTTONS.iter().enumerate().filter(|(_, b)| s.has(**b)).fold(0u16, |a, (i, _)| a | 1 << i);
     m[4..6].copy_from_slice(&bits.to_le_bytes());
-    let stick = |n: &str| (s.axis(n).clamp(-1.0, 1.0) * 32767.0).round() as i16;
-    let trigger = |n: &str| (s.axis(n).clamp(0.0, 1.0) * 65535.0 - 32768.0).round() as i16;
-    let axes = [
-        stick("LeftThumbAxisX"), stick("LeftThumbAxisY"), stick("RightThumbAxisX"), stick("RightThumbAxisY"),
-        trigger("LeftTrigger"), trigger("RightTrigger"),
-    ];
-    for (i, a) in axes.iter().enumerate() {
+    let stick = |v: f64| (v.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+    let trigger = |v: f64| (v.clamp(0.0, 1.0) * 65535.0 - 32768.0).round() as i16;
+    let axes = s.sticks.iter().map(|v| stick(*v)).chain(s.triggers.iter().map(|v| trigger(*v)));
+    for (i, a) in axes.enumerate() {
         m[8 + i * 2..10 + i * 2].copy_from_slice(&a.to_le_bytes());
     }
     m
@@ -46,8 +44,7 @@ pub struct WinePad {
 }
 
 pub fn socket_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or("/tmp".into());
-    PathBuf::from(home).join("Library/Application Support/padkit/wine-pad.sock")
+    crate::paths::support().join("wine-pad.sock")
 }
 
 impl WinePad {
@@ -130,16 +127,19 @@ impl Drop for WinePad {
 mod tests {
     use super::*;
 
-    fn state(buttons: &[&str], axes: &[(&str, f64)]) -> PadState {
-        PadState {
-            buttons: buttons.iter().map(|b| b.to_string()).collect(),
-            axes: axes.iter().map(|(n, v)| (n.to_string(), *v)).collect(),
-        }
+    fn state(buttons: &[PadButton]) -> PadState {
+        let mut s = PadState::default();
+        buttons.iter().for_each(|b| s.press(*b));
+        s
     }
 
     #[test]
     fn encodes_the_dpad_and_resting_triggers() {
-        let m = encode(&state(&["DPadUp", "DPadRight", "ButtonA"], &[("LeftThumbAxisX", -1.0), ("RightTrigger", 1.0)]));
+        let m = encode(&PadState {
+            sticks: [-1.0, 0.0, 0.0, 0.0],
+            triggers: [0.0, 1.0],
+            ..state(&[PadButton::DUp, PadButton::DRight, PadButton::A])
+        });
         assert_eq!(&m[..4], b"PKP1");
         assert_eq!(u16::from_le_bytes([m[4], m[5]]), 1 | 1 << 11 | 1 << 14);
         let axis = |i: usize| i16::from_le_bytes([m[8 + i * 2], m[9 + i * 2]]);
@@ -151,7 +151,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("padkit-wine-{}.sock", std::process::id()));
         let mut pad = WinePad::new(&path).unwrap();
         let mut wine = UnixStream::connect(&path).unwrap();
-        let up = state(&["DPadUp"], &[]);
+        let up = state(&[PadButton::DUp]);
         assert!(pad.send(&up), "joined");
         assert!(!pad.send(&up), "no change");
         let mut b = [0u8; 20];
@@ -162,7 +162,14 @@ mod tests {
         wine.set_nonblocking(true).unwrap();
         assert!(wine.read(&mut b).is_err(), "an unchanged state is sent once");
         drop(wine);
-        pad.rumble();
+        // Another test's child process can hold a copy of the socket a moment.
+        for _ in 0..200 {
+            pad.rumble();
+            if pad.connected() == 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         assert_eq!(pad.connected(), 0);
         drop(pad);
         assert!(!path.exists());

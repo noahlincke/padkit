@@ -1,11 +1,6 @@
 //! macOS: CGEvent keys, mouse and scroll (needs Accessibility), the front
 //! app from NSWorkspace with a Wine game's Windows argv[0], a virtual Xbox
 //! Wireless Controller through IOHIDUserDevice, and the permission checks.
-//! Ported from padmac (Output.swift, System.swift, VirtualPad.swift).
-//!
-//! TODO: the layer panel (padmac's Panel.swift) is not ported; the backend
-//! does not see the engine's top layer, and an NSPanel needs AppKit's run
-//! loop driven every tick. `settings.panel` is ignored on the Mac for now.
 
 use super::wine_pad::{self, WinePad};
 use super::Backend;
@@ -20,8 +15,8 @@ use core_foundation::string::{CFString, CFStringRef};
 use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send, Encode, Encoding};
-use padkit_core::names::{self, Platform};
-use padkit_core::{xbox, AppInfo, Output, PadState};
+use padkit_core::action::{Act, Key, MacKey, System};
+use padkit_core::{xbox, AppInfo, Output, PadState, Platform};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::{Arc, Mutex};
@@ -42,6 +37,14 @@ struct CGPoint {
 
 unsafe impl Encode for CGPoint {
     const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+}
+
+/// A CGEventRef, as Objective-C describes one.
+#[repr(transparent)]
+struct EventRef(Ref);
+
+unsafe impl Encode for EventRef {
+    const ENCODING: Encoding = Encoding::Pointer(&Encoding::Struct("__CGEvent", &[]));
 }
 
 #[repr(C)]
@@ -101,6 +104,10 @@ extern "C" {
     fn IOHIDManagerCreate(alloc: Ref, options: u32) -> Ref;
     fn IOHIDManagerSetDeviceMatching(m: Ref, dict: Ref);
     fn IOHIDManagerCopyDevices(m: Ref) -> Ref;
+    #[cfg(test)]
+    fn IOHIDDeviceOpen(d: Ref, options: u32) -> i32;
+    #[cfg(test)]
+    fn IOHIDDeviceClose(d: Ref, options: u32) -> i32;
     fn IOHIDDeviceGetProperty(d: Ref, key: CFStringRef) -> Ref;
     fn IOHIDUserDeviceCreateWithProperties(alloc: Ref, props: Ref, options: u32) -> Ref;
     fn IOHIDUserDeviceRegisterGetReportBlock(d: Ref, block: Ref);
@@ -164,10 +171,6 @@ fn modifier_flag(code: u16) -> Option<u64> {
     })
 }
 
-fn mouse_button(name: &str) -> Option<u32> {
-    names::MOUSE_BUTTONS.iter().position(|b| *b == name).map(|i| i as u32)
-}
-
 /// Releases a CF object we own when it goes out of scope.
 struct Owned(Ref);
 impl Drop for Owned {
@@ -215,12 +218,25 @@ pub fn permission_summary() -> String {
 fn permission_help() -> Vec<String> {
     let mut v = vec![];
     if !accessibility() || !post_events() {
-        v.push("  turn padkit on under System Settings > Privacy & Security > Accessibility (keys and mouse need it)".into());
+        v.push("turn padkit on under System Settings > Privacy & Security > Accessibility, so it can press keys and move the pointer".into());
     }
     if !input_monitoring() {
-        v.push("  turn padkit on under System Settings > Privacy & Security > Input Monitoring (reading the controller needs it)".into());
+        v.push("turn padkit on under System Settings > Privacy & Security > Input Monitoring, so it can read the controller".into());
     }
     v
+}
+
+/// How many HID devices this process can open, for the seal's test.
+#[cfg(test)]
+fn openable_devices() -> usize {
+    unsafe {
+        let m = Owned(IOHIDManagerCreate(std::ptr::null_mut(), 0));
+        IOHIDManagerSetDeviceMatching(m.0, std::ptr::null_mut());
+        let set = Owned(IOHIDManagerCopyDevices(m.0));
+        let mut devs = vec![std::ptr::null_mut(); CFSetGetCount(set.0) as usize];
+        CFSetGetValues(set.0, devs.as_mut_ptr());
+        devs.iter().filter(|d| IOHIDDeviceOpen(**d, 0) == 0 && IOHIDDeviceClose(**d, 0) == 0).count()
+    }
 }
 
 /// Valve HID devices macOS lists, whether or not this process may open them.
@@ -267,9 +283,9 @@ fn steam_warning() -> Option<String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let text = std::fs::read_to_string(format!("{home}/Library/Application Support/Steam/config/virtualgamepadinfo.txt")).unwrap_or_default();
     Some(if text.contains("type=steam") || text.contains("Steam Controller") {
-        "warning: macOS Steam is running with the Steam Controller under Steam Input; quit Steam or turn Steam Input off for it, or every input happens twice".into()
+        "Steam is running with this controller under Steam Input; quit Steam or turn Steam Input off for it, or every input happens twice".into()
     } else {
-        "warning: macOS Steam is running; if the pointer moves twice as fast or the Steam button opens Steam, turn Steam Input off for this controller".into()
+        "Steam is running; if the pointer moves twice as fast or the Guide button opens Steam, turn Steam Input off for this controller".into()
     })
 }
 
@@ -277,9 +293,9 @@ fn steam_warning() -> Option<String> {
 /// process's grants (from a terminal, the terminal's), Steam, the controller.
 pub fn diagnostics() -> Vec<String> {
     let mut v = vec![permission_summary()];
-    v.extend(permission_help());
+    v.extend(permission_help().into_iter().map(|h| format!("  {h}")));
     if let Some(w) = steam_warning() {
-        v.push(w);
+        v.push(format!("warning: {w}"));
     }
     let valve = valve_devices();
     v.push(format!(
@@ -462,7 +478,6 @@ pub struct Mac {
     pad_error: Option<String>,
     /// Serves Wine games while there is no system-wide pad.
     wine_pad: Option<WinePad>,
-    warned: BTreeSet<String>,
     // Asking for permissions, one at a time.
     perm_step: u8,
     perm_checked: Instant,
@@ -508,17 +523,10 @@ impl Mac {
             pad: None,
             pad_error: None,
             wine_pad: None,
-            warned: BTreeSet::new(),
             perm_step: u8::MAX,
             perm_checked: Instant::now() - Duration::from_secs(10),
             asked_input_monitoring: false,
             _activity: activity,
-        }
-    }
-
-    fn warn(&mut self, what: &str) {
-        if self.warned.insert(what.into()) {
-            crate::log(&format!("no Mac output for {what}"));
         }
     }
 
@@ -543,32 +551,21 @@ impl Mac {
 
     // Keys
 
-    fn press(&mut self, target: &str, down: bool) {
-        if let Some(m) = target.strip_prefix("Mouse.") {
-            match mouse_button(m) {
-                Some(b) => self.mouse_button(b, down),
-                None => self.warn(target),
-            }
-            return;
-        }
-        let Some(name) = target.strip_prefix("Key.") else { return self.warn(target) };
-        if let Some(media) = names::mac_media_key(name) {
-            return self.media_key(media, down);
-        }
-        let codes: Vec<u16> = match names::mac_chord(name) {
-            Some(chord) => chord.iter().filter_map(|k| names::mac_key_code(k)).collect(),
-            None => match names::mac_key_code(name) {
-                Some(c) => vec![c],
-                None => return self.warn(target),
-            },
+    fn press(&mut self, a: Act, down: bool) {
+        let key = match a {
+            Act::Mouse(m) => return self.mouse_button(m as u32, down),
+            Act::Key(k) => k.mac(),
+            _ => None,
         };
-        let ordered: Vec<u16> = if down { codes } else { codes.into_iter().rev().collect() };
-        for code in ordered {
-            let n = self.key_count.get(&code).copied().unwrap_or(0);
-            self.key_count.insert(code, if down { n + 1 } else { n.saturating_sub(1) });
-            if (down && n == 0) || (!down && n == 1) {
-                self.post_key(code, down);
-            }
+        let code = match key {
+            Some(MacKey::Media(m)) => return self.media_key(m, down),
+            Some(MacKey::Code(c)) => c,
+            None => return,
+        };
+        let n = self.key_count.get(&code).copied().unwrap_or(0);
+        self.key_count.insert(code, if down { n + 1 } else { n.saturating_sub(1) });
+        if (down && n == 0) || (!down && n == 1) {
+            self.post_key(code, down);
         }
     }
 
@@ -627,9 +624,9 @@ impl Mac {
                 data2: -1isize
             ];
             if let Some(ev) = ev {
-                let cg: Ref = msg_send![&*ev, CGEvent];
-                if !cg.is_null() {
-                    CGEventPost(HID_TAP, cg);
+                let cg: EventRef = msg_send![&*ev, CGEvent];
+                if !cg.0.is_null() {
+                    CGEventPost(HID_TAP, cg.0);
                 }
             }
         });
@@ -804,34 +801,30 @@ impl Mac {
         }
     }
 
-    // Mac actions
+    // System actions
 
-    fn action(&mut self, a: &str) {
-        crate::log(&format!("action {a}"));
+    fn system(&mut self, s: System) {
+        crate::log(&format!("action {}", s.name()));
         if !self.live {
             return;
         }
         let dock = |name: &'static str| unsafe {
             CoreDockSendNotification(CFString::from_static_string(name).as_concrete_TypeRef(), 0);
         };
-        let tap = |s: &mut Self, keys: &[&str]| {
-            for k in keys {
-                s.press(k, true);
+        match s {
+            System::Overview => dock("com.apple.expose.awake"),
+            System::ShowDesktop => dock("com.apple.showdesktop.awake"),
+            System::AppWindows => dock("com.apple.expose.front.awake"),
+            _ => {
+                let keys: Vec<Act> =
+                    s.keys(Platform::Mac).into_iter().flatten().filter_map(|k| Key::parse(k, Platform::Mac)).map(Act::Key).collect();
+                for k in &keys {
+                    self.press(*k, true);
+                }
+                for k in keys.iter().rev() {
+                    self.press(*k, false);
+                }
             }
-            for k in keys.iter().rev() {
-                s.press(k, false);
-            }
-        };
-        match a {
-            "Mac.MissionControl" => dock("com.apple.expose.awake"),
-            "Mac.ShowDesktop" => dock("com.apple.showdesktop.awake"),
-            "Mac.AppWindows" => dock("com.apple.expose.front.awake"),
-            "Mac.Spotlight" => tap(self, &["Key.Cmd", "Key.Space"]),
-            // The Accessibility Shortcut. With only "Accessibility Keyboard"
-            // ticked under System Settings > Accessibility > Shortcut, it
-            // shows and hides the on-screen keyboard directly.
-            "Mac.Keyboard" => tap(self, &["Key.Alt", "Key.Cmd", "Key.F5"]),
-            _ => self.warn(a),
         }
     }
 
@@ -923,6 +916,16 @@ fn front_app_object() -> Option<Retained<AnyObject>> {
     }
 }
 
+/// The App Store category in a bundle's Info.plist.
+fn category(url: Option<Retained<AnyObject>>) -> Option<String> {
+    let url = url?;
+    unsafe {
+        let bundle: Option<Retained<AnyObject>> = msg_send![class!(NSBundle), bundleWithURL: &*url];
+        let key: Retained<AnyObject> = msg_send![class!(NSString), stringWithUTF8String: c"LSApplicationCategoryType".as_ptr()];
+        nsstring(msg_send![&*bundle?, objectForInfoDictionaryKey: &*key])
+    }
+}
+
 fn front_pid() -> i32 {
     autoreleasepool(|_| front_app_object().map_or(0, |a| unsafe { msg_send![&*a, processIdentifier] }))
 }
@@ -935,9 +938,9 @@ impl Backend for Mac {
     fn perform(&mut self, outs: &[Output]) {
         for o in outs {
             match o {
-                Output::Down(t) => self.press(t, true),
-                Output::Up(t) => self.press(t, false),
-                Output::Action(a) => self.action(a),
+                Output::Down(a) => self.press(*a, true),
+                Output::Up(a) => self.press(*a, false),
+                Output::System(s) => self.system(*s),
                 Output::Move(dx, dy) => self.move_by(*dx, *dy),
                 Output::Scroll(dx, dy) => self.scroll(*dx, *dy),
                 Output::Place { cx, cy, dx, dy } => self.place(*cx, *cy, *dx, *dy),
@@ -972,6 +975,7 @@ impl Backend for Mac {
                 executable_path: url_path(msg_send![&*app, executableURL]),
                 windows_path,
                 name: nsstring(msg_send![&*app, localizedName]),
+                category: category(msg_send![&*app, bundleURL]),
             })
         })
     }
@@ -1024,8 +1028,21 @@ impl Backend for Mac {
         self.pad.as_ref()?.rumble.lock().unwrap().take()
     }
 
+    fn own_pad(&self) -> Option<(u16, u16)> {
+        // A real one has the same ids, so only when there can be a virtual one.
+        is_entitled().then_some((xbox::VENDOR_ID as u16, xbox::PRODUCT_ID as u16))
+    }
+
     fn permissions_pending(&self) -> bool {
         !accessibility() || !input_monitoring()
+    }
+
+    fn needs(&self) -> Vec<String> {
+        permission_help()
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        steam_warning().into_iter().collect()
     }
 
     fn status(&self) -> Vec<String> {
@@ -1040,25 +1057,67 @@ impl Backend for Mac {
                 n => format!("Wine pad: connected to {n} Wine session{}", if n == 1 { "" } else { "s" }),
             });
         }
-        s.push(if super::seal::sealed(std::process::id() as i32) {
-            "network: blocked by the macOS kernel (padkit verify)".into()
-        } else if self.permissions_pending() {
-            "network: not blocked yet; padkit seals itself once macOS has granted its permissions".into()
-        } else {
-            "network: NOT BLOCKED (see the log)".into()
-        });
         s.push(permission_summary());
-        s.extend(permission_help());
-        if !input_monitoring() {
-            let valve = valve_devices();
-            if !valve.is_empty() {
-                s.push(format!("  macOS lists {}, but padkit cannot read it without Input Monitoring", valve.join(", ")));
-            }
-        }
-        if let Some(w) = steam_warning() {
-            s.push(w);
-        }
-        s.push("layer panel: not ported to padkit yet".into());
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::seal;
+
+    /// Everything the agent asks of macOS, from inside the seal. It moves the
+    /// pointer and flashes Mission Control, and its terminal needs the same
+    /// permissions as padkit, so run it by hand:
+    /// `cargo test sealed_agent_works -- --ignored --nocapture`
+    #[test]
+    #[ignore = "moves the pointer; needs Accessibility and Input Monitoring"]
+    fn sealed_agent_works() {
+        let mut input = crate::input::Input::new();
+        let devices = openable_devices();
+        assert!(devices > 0, "some HID device can be opened before the seal");
+        seal::seal(seal::Role::Agent, &[], &[]).unwrap();
+        assert_eq!(openable_devices(), devices, "HID devices after the seal");
+        println!("HID devices: {devices}");
+        input.start(None).unwrap();
+        for _ in 0..100 {
+            input.pump();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        println!("controller: {}", input.describe());
+        println!("{}", crate::input::list_open());
+
+        let mut mac = Mac::new(true);
+        let front = mac.front_app().expect("the app in front");
+        println!("front: {front:?}");
+        println!("warnings: {:?}, {:?}", mac.warnings(), valve_devices());
+        let press = |mac: &mut Mac, keys: &[&str]| {
+            let acts: Vec<Act> = keys.iter().map(|k| Act::Key(Key::parse(k, Platform::Mac).unwrap())).collect();
+            mac.perform(&acts.iter().map(|a| Output::Down(*a)).collect::<Vec<_>>());
+            mac.perform(&acts.iter().rev().map(|a| Output::Up(*a)).collect::<Vec<_>>());
+        };
+        let wait = |ms| std::thread::sleep(Duration::from_millis(ms));
+
+        let was = mac.cursor();
+        let by = if was.x > 400.0 { -100.0 } else { 100.0 };
+        mac.perform(&[Output::Move(by, 0.0)]);
+        wait(100);
+        let now = mac.cursor();
+        assert!((now.x - was.x - by).abs() < 3.0, "the pointer went from {was:?} to {now:?}");
+        mac.perform(&[Output::Move(-by, 0.0), Output::Scroll(0.0, 1.0)]);
+        mac.perform(&[Output::Place { cx: 0.5, cy: 0.5, dx: 0.0, dy: 0.0 }]);
+        press(&mut mac, &["Shift"]);
+        mac.media_key(7, true);
+        mac.media_key(7, false);
+        wait(200);
+        mac.media_key(7, true);
+        mac.media_key(7, false);
+        mac.system(System::Overview);
+        wait(1200);
+        mac.system(System::Overview);
+        mac.set_pad_enabled(true);
+        println!("{}", mac.status().join("\n"));
+        assert!(repeat_time(true) < Duration::from_secs(86401));
     }
 }

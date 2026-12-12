@@ -1,0 +1,46 @@
+[
+ {
+  "name": "Aion 2",
+  "folders": [
+   "AION2"
+  ],
+  "profile": "mmo-hotbar"
+ },
+ {
+  "name": "Dota 2",
+  "steam": 570,
+  "folders": [
+   "dota 2 beta"
+  ],
+  "profile": "dota2"
+ },
+ {
+  "name": "Path of Exile",
+  "steam": 238960,
+  "folders": [
+   "Path of Exile"
+  ],
+  "mac": [
+   "com.GGG.PathOfExile"
+  ],
+  "profile": "poe1"
+ },
+ {
+  "name": "Path of Exile 2",
+  "steam": 2694490,
+  "folders": [
+   "Path of Exile 2"
+  ],
+  "profile": "gamepad-grips"
+ },
+ {
+  "name": "World of Warcraft",
+  "exe": [
+   "Wow.exe"
+  ],
+  "mac": [
+   "com.blizzard.worldofwarcraft"
+  ],
+  "profile": "wow"
+ }
+]

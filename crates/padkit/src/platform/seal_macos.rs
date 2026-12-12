@@ -5,7 +5,8 @@
 //! scripts/prove-offline.sh). PRIVACY.md says what this does not cover.
 
 use std::ffi::{c_char, c_int, CStr, CString};
-use std::path::{Path, PathBuf};
+use crate::paths::home;
+use std::path::Path;
 
 extern "C" {
     // Deprecated in the headers, with no replacement for a process that is
@@ -19,18 +20,38 @@ const FILTER_NONE: c_int = 0;
 const FILTER_PATH: c_int = 1;
 const FILTER_GLOBAL_NAME: c_int = 2;
 
-/// System services that would use the network, or hand over the clipboard,
-/// on padkit's behalf.
-const DENIED_SERVICES: [&str; 5] = [
-    "com.apple.nsurlsessiond",
-    "com.apple.nsurlstorage-cache",
-    "com.apple.dnssd.service",
-    "com.apple.cloudd",
-    "com.apple.pasteboard.1",
+/// The only system services the agent may talk to. Anything else, such as the
+/// ones that download, look up names or open links for an app, is refused,
+/// including services a later macOS adds. CONTRIBUTING.md says how to see
+/// what is refused if a macOS update breaks something.
+const AGENT_SERVICES: &[&str] = &[
+    "com.apple.windowserver.active",              // keys, mouse, displays, windows
+    "com.apple.tccd",                             // whether it has its permissions
+    "com.apple.tccd.system",
+    "com.apple.coreservices.launchservicesd",     // the app in front
+    "com.apple.dock.server",                      // Mission Control, Show Desktop
+    "com.apple.iohideventsystem",                 // controllers
+    "com.apple.PowerManagement.control",          // staying awake while in use
 ];
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or("/var/empty".into())
+/// Which process is being sealed: the agent, which has the permissions and
+/// reads the controller, or the app, which edits the layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Agent,
+    App,
+}
+
+pub const SEALED: &str = "sealed: the kernel now refuses padkit the network, other programs and your files";
+
+pub fn status(expected: bool) -> String {
+    if sealed(std::process::id() as i32) {
+        "network: blocked by the macOS kernel (padkit verify)".into()
+    } else if expected {
+        "network: NOT BLOCKED (see the log)".into()
+    } else {
+        "network: not blocked yet; padkit seals itself once macOS has granted its permissions".into()
+    }
 }
 
 /// A path as a sandbox string. The kernel compares real paths, so links are
@@ -43,11 +64,12 @@ fn quoted(p: &Path) -> String {
 
 /// The rules. `read` and `write` are the files this run was pointed at (the
 /// layout, the log).
-fn rules(read: &[&Path], write: &[&Path]) -> String {
+fn rules(role: Role, read: &[&Path], write: &[&Path]) -> String {
     let support = home().join("Library/Application Support/padkit");
     let sockets: String =
         ["padkit.sock", "wine-pad.sock"].iter().map(|s| format!(" (literal {})", quoted(&support.join(s)))).collect();
-    let services: String = DENIED_SERVICES.iter().map(|s| format!(" (global-name \"{s}\")")).collect();
+    let _ = role;
+    let services: String = AGENT_SERVICES.iter().map(|s| format!(" (global-name \"{s}\")")).collect();
     let literals = |v: &[&Path]| v.iter().map(|p| format!(" (literal {})", quoted(p))).collect::<String>();
     // The program's own folder: padkit.app, or target/ in development.
     let exe = std::env::current_exe().unwrap_or_default();
@@ -61,7 +83,9 @@ fn rules(read: &[&Path], write: &[&Path]) -> String {
 (allow network-outbound (literal \"/private/var/run/syslog\"))
 (deny process-exec* process-fork)
 (deny lsopen appleevent-send)
-(deny mach-lookup{services})
+(deny mach-lookup job-creation user-preference-write)
+(allow mach-lookup{services})
+(deny signal (target others))
 (deny file-write*)
 (allow file-write* (subpath {support}){write} (literal \"/dev/null\"))
 (deny file-read-data (subpath {home}))
@@ -78,10 +102,10 @@ fn rules(read: &[&Path], write: &[&Path]) -> String {
 }
 
 /// Seals this process for the rest of its life.
-pub fn seal(read: &[&Path], write: &[&Path]) -> Result<(), String> {
+pub fn seal(role: Role, read: &[&Path], write: &[&Path]) -> Result<(), String> {
     // The rules name this folder's real path, so it has to exist.
     let _ = std::fs::create_dir_all(home().join("Library/Application Support/padkit"));
-    let profile = CString::new(rules(read, write)).map_err(|e| e.to_string())?;
+    let profile = CString::new(rules(role, read, write)).map_err(|e| e.to_string())?;
     let mut err: *mut c_char = std::ptr::null_mut();
     unsafe {
         if sandbox_init(profile.as_ptr(), 0, &mut err) == 0 {
@@ -114,8 +138,8 @@ pub fn facts(pid: i32) -> Vec<(&'static str, bool)> {
     vec![
         ("connect to the network", denied(pid, c"network-outbound", None)),
         ("accept network connections", denied(pid, c"network-inbound", None)),
-        ("use the system's download service", denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, DENIED_SERVICES[0])))),
-        ("look up internet names", denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, DENIED_SERVICES[2])))),
+        ("use the system's download service", denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, "com.apple.nsurlsessiond")))),
+        ("look up internet names", denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, "com.apple.dnssd.service")))),
         ("start another program", denied(pid, c"process-fork", None)),
         ("open links or apps", denied(pid, c"lsopen", None)),
         ("read your Documents", denied(pid, c"file-read-data", Some((FILTER_PATH, &documents)))),
@@ -154,7 +178,7 @@ mod tests {
         let pid = std::process::id() as i32;
         assert!(!sealed(pid));
 
-        seal(&[], &[]).unwrap();
+        seal(Role::Agent, &[], &[]).unwrap();
 
         let refused = |e: std::io::Error| assert_eq!(e.kind(), ErrorKind::PermissionDenied, "{e}");
         refused(TcpStream::connect(to).unwrap_err());

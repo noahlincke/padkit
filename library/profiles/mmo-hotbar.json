@@ -1,0 +1,19 @@
+{
+  "note": "MMOs without a controller mode: the left stick walks, the right pad or stick looks (hold LT, the right mouse button, to turn). X Y A B are 1-4, the D-pad 5-8, and nothing needs a second hand. Hold L4 for menus, R4 for more numbers.",
+  "map": {
+    "LeftStick": "WASD", "RightStick": "Pointer",
+    "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick", "LeftPad": "ScrollVertical",
+    "RT": "LeftClick", "LT": "RightClick", "X": "1", "Y": "2", "A": "3", "B": "4",
+    "DPad.Up": "5", "DPad.Right": "6", "DPad.Down": "7", "DPad.Left": "8",
+    "LB": "Tab", "RB": "Space", "View": "M", "Menu": "Esc", "L5": "Esc", "R5": "Shift", "Guide.Tap": "Keyboard"
+  },
+  "layers": [
+    "System", "App switcher", "Numbers",
+    {
+      "name": "Menus", "hold": "L4",
+      "map": {
+        "A": "Enter", "X": "I", "Y": "C", "B": "M", "DPad.Up": "K", "DPad.Right": "N", "DPad.Down": "J", "DPad.Left": "O"
+      }
+    }
+  ]
+}
