@@ -242,6 +242,18 @@ fn left_pad_scrolls_up_and_down_only() {
 }
 
 #[test]
+fn a_gamepad_profile_shows_what_it_passes_on() {
+    let p = own(Platform::Mac, "Gamepad");
+    let shown = |k: &str| p.shown(None, k).0.join(",");
+    assert_eq!(shown("LeftStick"), "Xbox.LeftStick");
+    assert_eq!(shown("LeftStick.Up"), "Xbox.LeftStick.Up");
+    assert_eq!(shown("DPad"), "Xbox.DPad");
+    assert_eq!(shown("DPad.Left"), "Xbox.DPad.Left");
+    let grips = game(Platform::Mac, "Elden Ring");
+    assert_eq!(grips.shown(None, "DPad").0, ["Xbox.DPad"]);
+}
+
+#[test]
 fn wheel_buttons_turn_one_notch_then_keep_turning() {
     let mut p = Pad::new(game(Platform::Windows, "Counter-Strike 2"));
     let notches = |out: &[Output]| out.iter().filter(|o| matches!(o, Output::Notch(-1))).count();

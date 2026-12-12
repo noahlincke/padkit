@@ -493,7 +493,8 @@ impl Profile {
             if let Some(t) = map.written(key) {
                 return (t.to_vec(), origin);
             }
-            if !tap && map.claims(c) && !map.implied.has(c) {
+            let implied = map.implied.has(c) || c.whole().is_some_and(|w| map.implied.has(w));
+            if !tap && map.claims(c) && !implied {
                 // One direction, when the whole stick is written.
                 let side = c.whole().and_then(|w| Some((w, w.directions()?.iter().position(|d| *d == c)?)));
                 let text = side.map(|(w, i)| {
@@ -527,6 +528,21 @@ impl Profile {
             if self.gamepad {
                 if let Some(x) = action::passthrough(c) {
                     return (vec![x.into()], Origin::Gamepad);
+                }
+                // One way of a stick, and the D-pad as a whole.
+                let way = |w: Control| w.directions()?.iter().position(|d| *d == c);
+                if let Some((w, i)) = c.whole().and_then(|w| Some((w, way(w)?))) {
+                    if let Some(x) = action::passthrough(w).filter(|_| self.map.implied.has(w)) {
+                        return (
+                            vec![format!("{x}.{}", ["Up", "Down", "Left", "Right"][i])],
+                            Origin::Gamepad,
+                        );
+                    }
+                }
+                if c == Control::DPad
+                    && c.directions().is_some_and(|d| d.iter().all(|d| self.map.implied.has(*d)))
+                {
+                    return (vec!["Xbox.DPad".into()], Origin::Gamepad);
                 }
             }
         }

@@ -41,6 +41,8 @@ pub struct App {
     asked_quiet: Option<Instant>,
     renaming: Option<String>,
     games: games::State,
+    /// Nobody has picked a profile yet: show the one in use.
+    following: bool,
     last_pressed: padkit_core::Controls,
 }
 
@@ -59,12 +61,14 @@ impl App {
             asked_quiet: None,
             renaming: None,
             games: Default::default(),
+            following: true,
             last_pressed: Default::default(),
         }
     }
 
     fn open(&mut self, profile: &str) {
         self.page = Page::Profile;
+        self.following = false;
         if self.profile != profile {
             self.profile = profile.into();
             self.layer = None;
@@ -82,6 +86,14 @@ impl App {
 
     fn frame(&mut self, ui: &mut Ui) {
         self.store.refresh();
+        if std::mem::take(&mut self.following) {
+            let agent = &self.store.shared.lock().unwrap().agent;
+            match agent.as_ref().map(|a| a.0.profile.clone()).filter(|p| !p.is_empty()) {
+                Some(p) if self.store.layout.profile(&p).is_some() => self.profile = p,
+                Some(_) => {}
+                None => self.following = true,
+            }
+        }
         if self.store.layout.profile(&self.profile).is_none() {
             self.profile = self.store.layout.default_profile().name.clone();
             self.layer = None;

@@ -21,6 +21,10 @@ virtual Xbox pad, and switches layouts by itself when you switch games.
   system cut it off from the network for good. Check with `padkit verify`, or
   without trusting padkit: [PRIVACY.md](PRIVACY.md).
 
+| Change a control | Any controller, its own names |
+|---|---|
+| ![Picking what X does](docs/images/editor.png) | ![A DualSense](docs/images/dualsense.png) |
+
 ## Install
 
 Downloads are on the [releases page](../../releases).
