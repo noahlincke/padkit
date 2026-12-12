@@ -79,7 +79,8 @@ impl Agent {
             std::process::id(),
             if self.dry_run { " [dry run: no events posted]" } else { "" }
         ));
-        let requests = control::serve().map_err(|e| format!("control channel: {e} (is another agent running?)"))?;
+        let requests =
+            control::serve().map_err(|e| format!("control channel: {e} (is another agent running?)"))?;
         let msg = self.reload();
         log(&msg);
         // Before the controller opens, unless the system still has to ask for
@@ -128,7 +129,8 @@ impl Agent {
                     self.broadcast(&msg);
                 }
                 let (t, n) = events_at;
-                self.events_per_second = ((self.input.events - n) as f64 / now.duration_since(t).as_secs_f64()) as u64;
+                self.events_per_second =
+                    ((self.input.events - n) as f64 / now.duration_since(t).as_secs_f64()) as u64;
                 events_at = (now, self.input.events);
                 self.seal()?;
             }
@@ -174,7 +176,9 @@ impl Agent {
     }
 
     fn tick(&mut self, frame: &InputFrame, now: f64) {
-        let Some(engine) = self.engine.as_mut() else { return };
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
         let outs = engine.tick(frame, now);
         if self.quiet_until.is_some() {
             // The engine still follows the controller, but nobody hears it.
@@ -196,13 +200,19 @@ impl Agent {
     }
 
     fn monitor(&mut self, outs: &[Output]) {
-        let Some(engine) = self.engine.as_ref() else { return };
+        let Some(engine) = self.engine.as_ref() else {
+            return;
+        };
         let d = engine.digital();
-        let mut lines: Vec<String> = d.minus(self.last_digital).iter().map(|c| format!("press {c}")).collect();
+        let mut lines: Vec<String> =
+            d.minus(self.last_digital).iter().map(|c| format!("press {c}")).collect();
         lines.extend(self.last_digital.minus(d).iter().map(|c| format!("release {c}")));
         let layers: Vec<String> = engine.engaged_layers().into_iter().map(String::from).collect();
         if layers != self.last_layers {
-            lines.push(format!("layers: {}", if layers.is_empty() { "(base)".into() } else { layers.join(" > ") }));
+            lines.push(format!(
+                "layers: {}",
+                if layers.is_empty() { "(base)".into() } else { layers.join(" > ") }
+            ));
         }
         for o in outs {
             match o {
@@ -285,7 +295,9 @@ impl Agent {
     }
 
     fn remember(&mut self) {
-        let Some(seen) = self.front.as_ref().and_then(Seen::new) else { return };
+        let Some(seen) = self.front.as_ref().and_then(Seen::new) else {
+            return;
+        };
         if seen.info.bundle_id.as_deref() == Some("org.lincke.padkit") || seen.name.starts_with("padkit") {
             return;
         }
@@ -295,7 +307,9 @@ impl Agent {
     }
 
     fn choose_profile(&mut self) {
-        let Some(layout) = self.layout.as_ref() else { return };
+        let Some(layout) = self.layout.as_ref() else {
+            return;
+        };
         let pinned = self.pinned.as_ref().and_then(|p| layout.profile(p)).cloned();
         let (profile, why) = match pinned {
             Some(p) => (p, Why::Named),
@@ -352,7 +366,12 @@ impl Agent {
         match cmd.as_str() {
             "status" => reply(self.status()),
             "profile" => {
-                let Some(layout) = self.layout.as_ref() else { return { reply("no layout loaded".into()); false } };
+                let Some(layout) = self.layout.as_ref() else {
+                    return {
+                        reply("no layout loaded".into());
+                        false
+                    };
+                };
                 match arg {
                     None => {}
                     Some(a) if a.eq_ignore_ascii_case("auto") => self.pinned = None,
@@ -365,7 +384,11 @@ impl Agent {
                     },
                 }
                 self.choose_profile();
-                reply(format!("profile: {} ({})", self.profile().map_or("-", |p| p.name.as_str()), self.reason()));
+                reply(format!(
+                    "profile: {} ({})",
+                    self.profile().map_or("-", |p| p.name.as_str()),
+                    self.reason()
+                ));
             }
             "reload" => {
                 let m = self.reload();
@@ -382,7 +405,9 @@ impl Agent {
                 let (tx, rx) = mpsc::channel();
                 // The whole state first; tell_watchers sends what changes.
                 let summary = self.summary();
-                let _ = tx.send(serde_json::json!({ "state": summary.json(), "live": self.last_live.json() }).to_string());
+                let _ = tx.send(
+                    serde_json::json!({ "state": summary.json(), "live": self.last_live.json() }).to_string(),
+                );
                 self.watchers.push(tx);
                 let _ = req.reply.send(Reply::Stream(String::new(), rx));
             }
@@ -403,7 +428,10 @@ impl Agent {
                 reply("stopping".into());
                 return true;
             }
-            _ => reply(format!("unknown command '{}'; try status, profile <name|auto>, reload, monitor, release, quit", req.line)),
+            _ => reply(format!(
+                "unknown command '{}'; try status, profile <name|auto>, reload, monitor, release, quit",
+                req.line
+            )),
         }
         false
     }
@@ -474,7 +502,8 @@ pub fn show(path: &std::path::Path, profile: Option<&str>) -> Result<String, Str
             Some(p) => p.clone(),
             None => {
                 let game = padkit_core::library::get().games.iter().find(|g| g.name.eq_ignore_ascii_case(n));
-                let game = game.ok_or(format!("no profile or library game is called '{n}'; profiles: {}", names(&l)))?;
+                let game = game
+                    .ok_or(format!("no profile or library game is called '{n}'; profiles: {}", names(&l)))?;
                 l.suggested(&game.profile_spec()).map_err(|e| e.0)?
             }
         },

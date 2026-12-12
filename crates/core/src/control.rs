@@ -82,7 +82,9 @@ impl Control {
 
     /// A press shorter than a hold can be told apart on these.
     pub fn can_tap(self) -> bool {
-        !self.is_whole() && !self.is_stick_direction() && !matches!(self, LPadClick | LPadTap | RPadClick | RPadTap)
+        !self.is_whole()
+            && !self.is_stick_direction()
+            && !matches!(self, LPadClick | LPadTap | RPadClick | RPadTap)
     }
 }
 
@@ -107,7 +109,11 @@ impl Controls {
         self.0 &= !c.bit();
     }
     pub fn set(&mut self, c: Control, on: bool) {
-        if on { self.insert(c) } else { self.remove(c) }
+        if on {
+            self.insert(c)
+        } else {
+            self.remove(c)
+        }
     }
     pub fn is_empty(self) -> bool {
         self.0 == 0
@@ -143,7 +149,7 @@ mod tests {
         for c in Control::ALL {
             assert_eq!(Control::parse(c.name()), Some(*c));
         }
-        assert!(Control::COUNT <= 64, "Controls is one u64");
+        const { assert!(Control::COUNT <= 64, "Controls is one u64") };
         assert_eq!(Control::parse("Steam"), None);
     }
 

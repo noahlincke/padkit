@@ -35,11 +35,19 @@ pub fn get() -> &'static Library {
 }
 
 fn load() -> Result<Library, String> {
-    let json = |what: &str, text: &str| serde_json::from_str::<Value>(text).map_err(|e| format!("library/{what}: {e}"));
+    let json = |what: &str, text: &str| {
+        serde_json::from_str::<Value>(text).map_err(|e| format!("library/{what}: {e}"))
+    };
     let profiles =
         PROFILES.iter().map(|(n, t)| Ok((n.to_string(), json(n, t)?))).collect::<Result<Vec<_>, String>>()?;
     let list = |v: &Value, k: &str| -> Vec<String> {
-        v.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(String::from).collect()
+        v.get(k)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(String::from)
+            .collect()
     };
     let games = json("games.json", GAMES)?
         .as_array()
@@ -58,7 +66,8 @@ fn load() -> Result<Library, String> {
             })
         })
         .collect::<Result<_, String>>()?;
-    let layers = json("layers.json", LAYERS)?.as_object().cloned().ok_or("library/layers.json is an object")?;
+    let layers =
+        json("layers.json", LAYERS)?.as_object().cloned().ok_or("library/layers.json is an object")?;
     Ok(Library { layers, profiles, games })
 }
 
@@ -67,7 +76,12 @@ impl Game {
     /// name, with the game's own "map" and "note" over it.
     pub fn profile_spec(&self) -> Value {
         let lib = get();
-        let mut p = lib.profiles.iter().find(|(n, _)| *n == self.profile).map(|(_, v)| v.clone()).unwrap_or(Value::Object(Map::new()));
+        let mut p = lib
+            .profiles
+            .iter()
+            .find(|(n, _)| *n == self.profile)
+            .map(|(_, v)| v.clone())
+            .unwrap_or(Value::Object(Map::new()));
         let Some(o) = p.as_object_mut() else { return p };
         o.insert("name".into(), self.name.clone().into());
         if let Some(over) = self.entry.get("map").and_then(Value::as_object) {
@@ -84,7 +98,12 @@ impl Game {
 
     /// How a layout names it.
     pub fn app_names(&self) -> Vec<String> {
-        self.folders.iter().map(|f| format!("steam:{f}")).chain(self.exe.iter().cloned()).chain(self.mac.iter().cloned()).collect()
+        self.folders
+            .iter()
+            .map(|f| format!("steam:{f}"))
+            .chain(self.exe.iter().cloned())
+            .chain(self.mac.iter().cloned())
+            .collect()
     }
 }
 
@@ -101,7 +120,12 @@ mod tests {
         for p in Platform::ALL {
             let l = Layout::parse(r#"{"profiles": [{"name": "D", "default": true}]}"#, p).unwrap();
             for g in &lib.games {
-                assert!(lib.profiles.iter().any(|(n, _)| *n == g.profile), "{}: no profile {}", g.name, g.profile);
+                assert!(
+                    lib.profiles.iter().any(|(n, _)| *n == g.profile),
+                    "{}: no profile {}",
+                    g.name,
+                    g.profile
+                );
                 assert!(!g.app_names().is_empty(), "{}: nothing to recognise it by", g.name);
                 let parsed = l.suggested(&g.profile_spec()).unwrap_or_else(|e| panic!("{}: {e}", g.name));
                 assert!(parsed.suggested && parsed.name == g.name);
@@ -116,7 +140,8 @@ mod tests {
         let mut sorted = names.clone();
         sorted.sort();
         assert_eq!(names, sorted, "keep library/games.json sorted by name");
-        let mut seen: Vec<String> = lib.games.iter().flat_map(|g| g.app_names()).map(|a| a.to_lowercase()).collect();
+        let mut seen: Vec<String> =
+            lib.games.iter().flat_map(|g| g.app_names()).map(|a| a.to_lowercase()).collect();
         let n = seen.len();
         seen.sort();
         seen.dedup();

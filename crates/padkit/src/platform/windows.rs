@@ -8,13 +8,17 @@ use padkit_core::{AppInfo, Output, PadState, Platform};
 use std::collections::BTreeSet;
 use std::sync::mpsc;
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, POINT, RECT};
-use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
-use windows_sys::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows_sys::Win32::UI::HiDpi::{
+    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetForegroundWindow, GetWindowThreadProcessId, IsIconic, SetCursorPos,
 };
-use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 
 /// The virtual pad: an Xbox 360 pad's second revision, which every game knows
 /// and nobody plugs in, so padkit can tell its own pad from a real one.
@@ -26,7 +30,48 @@ const WHEEL_PER_PIXEL: f64 = 2.4;
 pub fn diagnostics() -> Vec<String> {
     match super::seal::firewall_blocks_this() {
         true => vec![],
-        false => vec!["run scripts\\install-windows.ps1 to have Windows Firewall block padkit".into()],
+        false => {
+            vec!["run scripts\\install-windows.ps1 to have Windows Firewall block padkit".into()]
+        }
+    }
+}
+
+/// Where Steam says it is.
+pub fn steam_folder() -> Option<std::path::PathBuf> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (mut buf, mut n) = ([0u16; 512], 1024u32);
+    let (key, value) = (wide(r"Software\Valve\Steam"), wide("SteamPath"));
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut n,
+        )
+    };
+    let len = buf.iter().position(|c| *c == 0)?;
+    (r == 0 && len > 0).then(|| String::from_utf16_lossy(&buf[..len]).into())
+}
+
+/// A dark title bar in the window's own colour.
+pub fn dress_window(window: *mut sdl3_sys::everything::SDL_Window) {
+    use sdl3_sys::everything::*;
+    use windows_sys::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
+    };
+    unsafe {
+        let hwnd = SDL_GetPointerProperty(
+            SDL_GetWindowProperties(window),
+            SDL_PROP_WINDOW_WIN32_HWND_POINTER,
+            std::ptr::null_mut(),
+        ) as HWND;
+        let (dark, colour) = (1u32, 0x000D0C0Bu32); // 0x00BBGGRR
+        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as _, (&raw const dark).cast(), 4);
+        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR as _, (&raw const colour).cast(), 4);
     }
 }
 
@@ -73,13 +118,21 @@ impl Windows {
     fn key(&self, vk: u16, down: bool) -> INPUT {
         let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC_EX) };
         let mut flags = if down { 0 } else { KEYEVENTF_KEYUP };
-        if scan & 0xE000 == 0xE000 || matches!(vk, 0x21..=0x28 | 0x2D | 0x2E | 0x5B | 0x5C | 0x5D | 0xA3 | 0xA5) {
+        if scan & 0xE000 == 0xE000
+            || matches!(vk, 0x21..=0x28 | 0x2D | 0x2E | 0x5B | 0x5C | 0x5D | 0xA3 | 0xA5)
+        {
             flags |= KEYEVENTF_EXTENDEDKEY;
         }
         INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
-                ki: KEYBDINPUT { wVk: vk, wScan: (scan & 0xFF) as u16, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    wScan: (scan & 0xFF) as u16,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
             },
         }
     }
@@ -180,10 +233,21 @@ impl Windows {
 fn xgamepad(s: &PadState) -> vigem_client::XGamepad {
     use vigem_client::XButtons as B;
     let bits = [
-        (PadButton::DUp, B::UP), (PadButton::DDown, B::DOWN), (PadButton::DLeft, B::LEFT), (PadButton::DRight, B::RIGHT),
-        (PadButton::Menu, B::START), (PadButton::View, B::BACK), (PadButton::LS, B::LTHUMB), (PadButton::RS, B::RTHUMB),
-        (PadButton::LB, B::LB), (PadButton::RB, B::RB), (PadButton::Guide, B::GUIDE), (PadButton::A, B::A),
-        (PadButton::B, B::B), (PadButton::X, B::X), (PadButton::Y, B::Y),
+        (PadButton::DUp, B::UP),
+        (PadButton::DDown, B::DOWN),
+        (PadButton::DLeft, B::LEFT),
+        (PadButton::DRight, B::RIGHT),
+        (PadButton::Menu, B::START),
+        (PadButton::View, B::BACK),
+        (PadButton::LS, B::LTHUMB),
+        (PadButton::RS, B::RTHUMB),
+        (PadButton::LB, B::LB),
+        (PadButton::RB, B::RB),
+        (PadButton::Guide, B::GUIDE),
+        (PadButton::A, B::A),
+        (PadButton::B, B::B),
+        (PadButton::X, B::X),
+        (PadButton::Y, B::Y),
     ];
     let raw = bits.iter().filter(|(b, _)| s.has(*b)).fold(0, |a, (_, bit)| a | bit);
     // XInput's Y is up-positive; the engine's (SDL's) is down-positive.
@@ -214,7 +278,8 @@ impl Backend for Windows {
                 // keyboard too, so nothing has to be started.
                 Output::System(s) => {
                     let keys = s.keys(Platform::Windows).into_iter().flatten();
-                    let keys: Vec<u16> = keys.filter_map(|k| Key::parse(k, Platform::Windows)?.windows()).collect();
+                    let keys: Vec<u16> =
+                        keys.filter_map(|k| Key::parse(k, Platform::Windows)?.windows()).collect();
                     let mut all: Vec<INPUT> = keys.iter().map(|k| self.key(*k, true)).collect();
                     all.extend(keys.iter().rev().map(|k| self.key(*k, false)));
                     self.send(&all);
@@ -317,7 +382,9 @@ impl Backend for Windows {
             last = Some(v);
         }
         // Held until the game changes it: a long duration, renewed by the next update.
-        last.map(|(large, small)| ((large as u16) * 257, (small as u16) * 257, if large == 0 && small == 0 { 0 } else { 5000 }))
+        last.map(|(large, small)| {
+            ((large as u16) * 257, (small as u16) * 257, if large == 0 && small == 0 { 0 } else { 5000 })
+        })
     }
 
     fn own_pad(&self) -> Option<(u16, u16)> {

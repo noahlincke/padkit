@@ -124,7 +124,7 @@
    ]
   },
   {
-   "name": "Games",
+   "name": "Gamepad",
    "note": "Games the library doesn't know and no other profile names: a full Xbox pad, plus the right pad as a mouse, which only moves while a thumb is on it.",
    "apps": [
     "any game"

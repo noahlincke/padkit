@@ -88,7 +88,9 @@ impl Map {
                 },
             };
             // Another platform's entry is no entry here.
-            let Some(texts) = outputs(v, &format!("{at}/{k}"), p)? else { continue };
+            let Some(texts) = outputs(v, &format!("{at}/{k}"), p)? else {
+                continue;
+            };
             m.entries.push((k.to_string(), texts.clone()));
             keys.push((control, tap, texts, k));
         }
@@ -101,7 +103,9 @@ impl Map {
             }
             let mut acts: Vec<Act> = vec![];
             for t in &texts {
-                for a in action::parse_chord(t, p).map_err(|part| LayoutError(format!("{at}/{k}: nothing is called {part}")))? {
+                for a in action::parse_chord(t, p)
+                    .map_err(|part| LayoutError(format!("{at}/{k}: nothing is called {part}")))?
+                {
                     let missing = match a {
                         Act::Key(key) => !key.on(p),
                         Act::System(s) => s == action::System::Keyboard && p == Platform::Linux,
@@ -138,7 +142,9 @@ impl Map {
         }
         for t in texts {
             let t = t.as_str();
-            if let (Some((_, set)), Some(ds)) = (action::DIRECTION_SETS.iter().find(|s| s.0 == t), c.directions()) {
+            if let (Some((_, set)), Some(ds)) =
+                (action::DIRECTION_SETS.iter().find(|s| s.0 == t), c.directions())
+            {
                 for (d, out) in ds.iter().zip(set) {
                     self.press[*d as usize].extend(action::parse_chord(out, p).map_err(LayoutError)?);
                 }
@@ -148,8 +154,10 @@ impl Map {
                 Some(m) if c.is_mover() => self.motion[c as usize].push(m),
                 // The D-pad can stand in for a stick.
                 Some(Motion::LeftStick | Motion::RightStick) => {
-                    for (d, way) in c.directions().into_iter().flatten().zip(["Up", "Down", "Left", "Right"]) {
-                        self.press[d as usize].extend(action::parse_chord(&format!("{t}.{way}"), p).map_err(LayoutError)?);
+                    for (d, way) in c.directions().into_iter().flatten().zip(["Up", "Down", "Left", "Right"])
+                    {
+                        self.press[d as usize]
+                            .extend(action::parse_chord(&format!("{t}.{way}"), p).map_err(LayoutError)?);
                     }
                 }
                 _ => bail!("{at}: {c} can be {}, not {t}", whole_choices(c).join(", ")),
@@ -215,7 +223,11 @@ impl Layer {
             let buttons = || -> R<Vec<Control>> {
                 strings(v, &format!("{at}/{k}"))?
                     .iter()
-                    .map(|s| Control::parse(s).filter(|c| !c.is_whole()).ok_or(LayoutError(format!("{at}/{k}: no button is called {s}"))))
+                    .map(|s| {
+                        Control::parse(s)
+                            .filter(|c| !c.is_whole())
+                            .ok_or(LayoutError(format!("{at}/{k}: no button is called {s}")))
+                    })
                     .collect()
             };
             match k {
@@ -286,7 +298,10 @@ impl ClickToMove {
             Ok([a @ (Act::Key(_) | Act::Mouse(_))]) => Ok(*a),
             _ => Err(LayoutError(format!("{at}: {k} takes keys and clicks, not {s}"))),
         };
-        let pair = |v: &Value, k: &str| match v.as_array().map(|a| [a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)]) {
+        let pair = |v: &Value, k: &str| match v
+            .as_array()
+            .map(|a| [a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)])
+        {
             Some([Some(a), Some(b)]) => Ok((a, b)),
             _ => Err(LayoutError(format!("{at}: {k} is a pair of numbers"))),
         };
@@ -300,7 +315,9 @@ impl ClickToMove {
                 "aimRadius" => r.aim_radius = pair(v, k)?,
                 "center" => r.center = pair(v, k)?,
                 "deadzone" => r.deadzone = Some(number(v, at, k)?),
-                "pauseAfter" => r.pause_after = strings(v, at)?.iter().map(|s| press(s, k)).collect::<R<_>>()?,
+                "pauseAfter" => {
+                    r.pause_after = strings(v, at)?.iter().map(|s| press(s, k)).collect::<R<_>>()?
+                }
                 "pauseMs" => r.pause_ms = number(v, at, k)?,
                 _ => bail!("{at}: unknown setting {k}"),
             }
@@ -457,7 +474,9 @@ impl Profile {
     /// base), as text, and why.
     pub fn shown(&self, layer: Option<usize>, key: &str) -> (Vec<String>, Origin) {
         let control = Control::parse(key).or_else(|| Control::parse(key.strip_suffix(".Tap")?));
-        let Some(c) = control else { return (vec![], Origin::Nothing) };
+        let Some(c) = control else {
+            return (vec![], Origin::Nothing);
+        };
         let tap = Control::parse(key).is_none();
         // A button that opens a layer from here does only that.
         let here = layer.map(|i| self.layers[i].name.as_str());
@@ -514,8 +533,16 @@ impl Profile {
         (vec![], Origin::Nothing)
     }
 
-    fn parse(v: &Value, shared: &Shared, base: &Settings, p: Platform, notes: &mut Vec<String>) -> R<Option<Profile>> {
-        let Some(name) = v.get("name").and_then(Value::as_str).map(String::from) else { bail!("a profile has no name") };
+    fn parse(
+        v: &Value,
+        shared: &Shared,
+        base: &Settings,
+        p: Platform,
+        notes: &mut Vec<String>,
+    ) -> R<Option<Profile>> {
+        let Some(name) = v.get("name").and_then(Value::as_str).map(String::from) else {
+            bail!("a profile has no name")
+        };
         let mut out = Profile {
             note: note(v),
             is_default: false,
@@ -542,8 +569,18 @@ impl Profile {
                     let Some(list) = v.as_array() else { bail!("{name}: layers is a list") };
                     for l in list {
                         let (lname, body) = match l.as_str() {
-                            Some(n) => (n, shared.layer(n).ok_or(LayoutError(format!("{name}: no layer is called {n}")))?),
-                            None => (l.get("name").and_then(Value::as_str).ok_or(LayoutError(format!("{name}: a layer has no name")))?, l),
+                            Some(n) => (
+                                n,
+                                shared
+                                    .layer(n)
+                                    .ok_or(LayoutError(format!("{name}: no layer is called {n}")))?,
+                            ),
+                            None => (
+                                l.get("name")
+                                    .and_then(Value::as_str)
+                                    .ok_or(LayoutError(format!("{name}: a layer has no name")))?,
+                                l,
+                            ),
                         };
                         if out.layers.iter().any(|x| x.name == lname) {
                             bail!("{name}: two layers are called {lname}");
@@ -572,9 +609,13 @@ impl Profile {
             }
         }
         if out.gamepad {
-            let steered: Vec<Control> = out.click_to_move.iter().flat_map(|r| [r.walk, r.aim]).flatten().collect();
+            let steered: Vec<Control> =
+                out.click_to_move.iter().flat_map(|r| [r.walk, r.aim]).flatten().collect();
             for c in Control::ALL {
-                let Some(x) = action::passthrough(*c).filter(|_| !out.map.claims(*c) && !steered.contains(c)) else { continue };
+                let Some(x) = action::passthrough(*c).filter(|_| !out.map.claims(*c) && !steered.contains(c))
+                else {
+                    continue;
+                };
                 match Motion::parse(x) {
                     Some(m) => out.map.motion[*c as usize].push(m),
                     None => out.map.press[*c as usize] = action::parse_chord(x, p).map_err(LayoutError)?,
@@ -619,7 +660,8 @@ impl Layout {
     }
 
     pub fn load(path: &std::path::Path, platform: Platform) -> R<Layout> {
-        let text = std::fs::read_to_string(path).map_err(|e| LayoutError(format!("cannot read {}: {e}", path.display())))?;
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| LayoutError(format!("cannot read {}: {e}", path.display())))?;
         Layout::parse(&text, platform)
     }
 
@@ -652,11 +694,15 @@ impl Layout {
         for (n, l) in layers.iter().flatten().filter(|(n, _)| !is_note(n)) {
             Layer::parse(n, l, "layers", platform, &mut vec![])?;
         }
-        let Some(list) = spec.get("profiles").and_then(Value::as_array) else { bail!("the layout has no profiles") };
+        let Some(list) = spec.get("profiles").and_then(Value::as_array) else {
+            bail!("the layout has no profiles")
+        };
         let mut notes = vec![];
         let mut profiles: Vec<Profile> = vec![];
         for p in list {
-            let Some(p) = Profile::parse(p, &shared, &settings, platform, &mut notes)? else { continue };
+            let Some(p) = Profile::parse(p, &shared, &settings, platform, &mut notes)? else {
+                continue;
+            };
             if profiles.iter().any(|q| q.name.eq_ignore_ascii_case(&p.name)) {
                 bail!("two profiles are called {}", p.name);
             }
@@ -691,7 +737,9 @@ pub fn is_note(k: &str) -> bool {
 fn fields<'a>(v: Option<&'a Value>, at: &str) -> R<Vec<(&'a str, &'a Value)>> {
     match v {
         None | Some(Value::Null) => Ok(vec![]),
-        Some(Value::Object(o)) => Ok(o.iter().filter(|(k, _)| !is_note(k)).map(|(k, v)| (k.as_str(), v)).collect()),
+        Some(Value::Object(o)) => {
+            Ok(o.iter().filter(|(k, _)| !is_note(k)).map(|(k, v)| (k.as_str(), v)).collect())
+        }
         Some(_) => bail!("{at}: expected {{ }}"),
     }
 }
@@ -730,7 +778,9 @@ fn boolean(v: &Value, at: &str, k: &str) -> R<bool> {
 /// platform.
 fn outputs(v: &Value, at: &str, p: Platform) -> R<Option<Vec<String>>> {
     if let Value::Object(o) = v {
-        if let Some((k, _)) = o.iter().find(|(k, _)| *k != "other" && !Platform::ALL.iter().any(|p| p.key() == *k)) {
+        if let Some((k, _)) =
+            o.iter().find(|(k, _)| *k != "other" && !Platform::ALL.iter().any(|p| p.key() == *k))
+        {
             bail!("{at}: {k} is not mac, windows, linux or other");
         }
         return match o.get(p.key()).or_else(|| o.get("other")) {

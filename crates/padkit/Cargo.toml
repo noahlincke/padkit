@@ -12,6 +12,7 @@ name = "padkit_lib"
 padkit-core = { path = "../core" }
 serde_json.workspace = true
 sdl3-sys = "0.7"
+egui = { version = "0.38.0", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 vigem-client = { version = "0.1", features = ["unstable_xtarget_notification"] }
@@ -22,6 +23,7 @@ windows-sys = { version = "0.52", features = [
     "Win32_UI_HiDpi",
     "Win32_System_Threading",
     "Win32_System_Console",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Media",
     "Win32_Security",

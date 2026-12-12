@@ -5,11 +5,13 @@
 
 use std::path::Path;
 use windows_sys::Win32::Foundation::CloseHandle;
-use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ};
+use windows_sys::Win32::System::Registry::{
+    RegCloseKey, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
+};
 use windows_sys::Win32::System::SystemServices::PROCESS_MITIGATION_CHILD_PROCESS_POLICY;
 use windows_sys::Win32::System::Threading::{
-    GetProcessMitigationPolicy, OpenProcess, ProcessChildProcessPolicy, QueryFullProcessImageNameW, SetProcessMitigationPolicy,
-    PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetProcessMitigationPolicy, OpenProcess, ProcessChildProcessPolicy, QueryFullProcessImageNameW,
+    SetProcessMitigationPolicy, PROCESS_QUERY_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
 /// The agent reads the controller; the app edits the layout.
@@ -25,7 +27,12 @@ pub fn seal(_role: Role, _read: &[&Path], _write: &[&Path]) -> Result<(), String
     unsafe {
         let mut p: PROCESS_MITIGATION_CHILD_PROCESS_POLICY = std::mem::zeroed();
         p.Anonymous.Flags = 1; // NoChildProcessCreation
-        if SetProcessMitigationPolicy(ProcessChildProcessPolicy, (&raw const p).cast(), std::mem::size_of_val(&p)) == 0 {
+        if SetProcessMitigationPolicy(
+            ProcessChildProcessPolicy,
+            (&raw const p).cast(),
+            std::mem::size_of_val(&p),
+        ) == 0
+        {
             return Err(std::io::Error::last_os_error().to_string());
         }
     }
@@ -57,7 +64,13 @@ fn no_children(pid: i32) -> bool {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_INFORMATION, 0, pid as u32);
         let mut p: PROCESS_MITIGATION_CHILD_PROCESS_POLICY = std::mem::zeroed();
-        let ok = h != 0 && GetProcessMitigationPolicy(h, ProcessChildProcessPolicy, (&raw mut p).cast(), std::mem::size_of_val(&p)) != 0;
+        let ok = h != 0
+            && GetProcessMitigationPolicy(
+                h,
+                ProcessChildProcessPolicy,
+                (&raw mut p).cast(),
+                std::mem::size_of_val(&p),
+            ) != 0;
         CloseHandle(h);
         ok && p.Anonymous.Flags & 1 == 1
     }
@@ -78,7 +91,9 @@ const POLICY: &str = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters
 
 /// Whether the firewall is on and blocks this program both ways.
 fn firewall_blocks(exe: &str) -> bool {
-    let on = ["StandardProfile", "PublicProfile"].iter().all(|p| Reg::open(&format!(r"{POLICY}\{p}")).is_some_and(|k| k.number("EnableFirewall") == Some(1)));
+    let on = ["StandardProfile", "PublicProfile"]
+        .iter()
+        .all(|p| Reg::open(&format!(r"{POLICY}\{p}")).is_some_and(|k| k.number("EnableFirewall") == Some(1)));
     let rules = Reg::open(&format!(r"{POLICY}\FirewallRules")).map(|k| k.texts()).unwrap_or_default();
     on && ["Out", "In"].iter().all(|dir| rules.iter().any(|r| blocks(r, exe, dir)))
 }
@@ -89,7 +104,9 @@ fn blocks(rule: &str, exe: &str, dir: &str) -> bool {
     let fields: Vec<(&str, &str)> = rule.split('|').filter_map(|f| f.split_once('=')).collect();
     let is = |k: &str, v: &str| fields.iter().any(|(a, b)| *a == k && b.eq_ignore_ascii_case(v));
     // A rule narrowed to some ports, addresses or networks isn't this one.
-    let plain = fields.iter().all(|(k, _)| matches!(*k, "Action" | "Active" | "Dir" | "App" | "Name" | "Desc" | "EmbedCtxt"));
+    let plain = fields
+        .iter()
+        .all(|(k, _)| matches!(*k, "Action" | "Active" | "Dir" | "App" | "Name" | "Desc" | "EmbedCtxt"));
     plain && is("Action", "Block") && is("Active", "TRUE") && is("Dir", dir) && is("App", exe)
 }
 
@@ -105,13 +122,23 @@ impl Reg {
     fn open(path: &str) -> Option<Reg> {
         let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
         let mut k: HKEY = 0;
-        (unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide.as_ptr(), 0, KEY_READ, &mut k) } == 0).then_some(Reg(k))
+        (unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide.as_ptr(), 0, KEY_READ, &mut k) } == 0)
+            .then_some(Reg(k))
     }
 
     fn number(&self, name: &str) -> Option<u32> {
         let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
         let (mut v, mut n) = (0u32, 4u32);
-        let r = unsafe { RegQueryValueExW(self.0, wide.as_ptr(), std::ptr::null(), std::ptr::null_mut(), (&raw mut v).cast(), &mut n) };
+        let r = unsafe {
+            RegQueryValueExW(
+                self.0,
+                wide.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                (&raw mut v).cast(),
+                &mut n,
+            )
+        };
         (r == 0 && n == 4).then_some(v)
     }
 
@@ -122,10 +149,21 @@ impl Reg {
             let (mut name, mut data) = ([0u16; 512], vec![0u16; 16384]);
             let (mut n, mut bytes, mut ty) = (name.len() as u32, (data.len() * 2) as u32, 0u32);
             let r = unsafe {
-                RegEnumValueW(self.0, i, name.as_mut_ptr(), &mut n, std::ptr::null(), &mut ty, data.as_mut_ptr().cast(), &mut bytes)
+                RegEnumValueW(
+                    self.0,
+                    i,
+                    name.as_mut_ptr(),
+                    &mut n,
+                    std::ptr::null(),
+                    &mut ty,
+                    data.as_mut_ptr().cast(),
+                    &mut bytes,
+                )
             };
             match r {
-                0 if ty == 1 => out.push(String::from_utf16_lossy(&data[..bytes as usize / 2]).trim_end_matches('\0').to_string()),
+                0 if ty == 1 => out.push(
+                    String::from_utf16_lossy(&data[..bytes as usize / 2]).trim_end_matches('\0').to_string(),
+                ),
                 // Not text, or too long to be ours.
                 0 | 234 => {}
                 _ => break,
@@ -142,7 +180,9 @@ mod tests {
     #[test]
     fn only_a_rule_for_everything_counts() {
         let exe = r"C:\Users\me\AppData\Local\padkit\bin\padkit.exe";
-        let rule = |extra: &str| format!(r"v2.31|Action=Block|Active=TRUE|Dir=Out|{extra}App={exe}|Name=padkit: no network|");
+        let rule = |extra: &str| {
+            format!(r"v2.31|Action=Block|Active=TRUE|Dir=Out|{extra}App={exe}|Name=padkit: no network|")
+        };
         assert!(blocks(&rule(""), &exe.to_uppercase(), "Out"));
         assert!(!blocks(&rule(""), exe, "In"));
         assert!(!blocks(&rule(""), r"C:\other.exe", "Out"));
@@ -155,7 +195,13 @@ mod tests {
     #[test]
     fn windows_refuses_to_start_programs() {
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "platform::seal::tests::sealed_child", "--ignored", "--nocapture", "--test-threads=1"])
+            .args([
+                "--exact",
+                "platform::seal::tests::sealed_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);

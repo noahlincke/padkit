@@ -2,6 +2,7 @@
 //! changed, keeping notes, order and anything per platform. The app edits
 //! through this; the agent sees the saved file and reloads.
 
+use crate::action::{Platform, DIRECTION_SETS};
 use crate::control::Control;
 use crate::layout::Layout;
 use crate::library;
@@ -31,19 +32,35 @@ impl Document {
     }
 
     fn profile(&mut self, name: &str) -> R<&mut Map<String, Value>> {
-        self.profiles()?.iter_mut().find(|p| is_named(p, name)).and_then(Value::as_object_mut).ok_or(format!("no profile is called {name}"))
+        self.profiles()?
+            .iter_mut()
+            .find(|p| is_named(p, name))
+            .and_then(Value::as_object_mut)
+            .ok_or(format!("no profile is called {name}"))
     }
 
     /// A layer the profile uses: its own, or the shared one, which other
     /// profiles may use too. A library layer is copied into the layout first.
     fn layer(&mut self, profile: &str, name: &str) -> R<&mut Map<String, Value>> {
-        let own = self.profile(profile)?.get("layers").and_then(Value::as_array).is_some_and(|l| l.iter().any(|l| l.is_object() && is_named(l, name)));
+        let own = self
+            .profile(profile)?
+            .get("layers")
+            .and_then(Value::as_array)
+            .is_some_and(|l| l.iter().any(|l| l.is_object() && is_named(l, name)));
         if own {
             let list = self.profile(profile)?.get_mut("layers").and_then(Value::as_array_mut);
-            return list.into_iter().flatten().find(|l| l.is_object() && is_named(l, name)).and_then(Value::as_object_mut).ok_or("no such layer".into());
+            return list
+                .into_iter()
+                .flatten()
+                .find(|l| l.is_object() && is_named(l, name))
+                .and_then(Value::as_object_mut)
+                .ok_or("no such layer".into());
         }
         self.copy_library_layer(name)?;
-        section(&mut self.0, "layers")?.get_mut(name).and_then(Value::as_object_mut).ok_or(format!("no layer is called {name}"))
+        section(&mut self.0, "layers")?
+            .get_mut(name)
+            .and_then(Value::as_object_mut)
+            .ok_or(format!("no layer is called {name}"))
     }
 
     fn copy_library_layer(&mut self, name: &str) -> R<()> {
@@ -57,23 +74,95 @@ impl Document {
 
     /// How many profiles use a shared layer (0 if the profile has its own).
     pub fn sharing(&self, profile: &str, layer: &str) -> usize {
-        let list: Vec<&Value> = self.0.get("profiles").and_then(Value::as_array).into_iter().flatten().collect();
-        let uses = |p: &Value| p.get("layers").and_then(Value::as_array).is_some_and(|l| l.iter().any(|l| l.as_str() == Some(layer)));
+        let list: Vec<&Value> =
+            self.0.get("profiles").and_then(Value::as_array).into_iter().flatten().collect();
+        let uses = |p: &Value| {
+            p.get("layers")
+                .and_then(Value::as_array)
+                .is_some_and(|l| l.iter().any(|l| l.as_str() == Some(layer)))
+        };
         if !list.iter().any(|p| is_named(p, profile) && uses(p)) {
             return 0;
         }
         list.into_iter().filter(|p| uses(p)).count()
     }
 
+    /// Sets or clears a field of a layer ("hold", "note").
+    pub fn set_layer(&mut self, profile: &str, layer: &str, field: &str, value: Option<Value>) -> R<()> {
+        let l = self.layer(profile, layer)?;
+        match value {
+            Some(v) if l.contains_key(field) => {
+                l.insert(field.into(), v);
+            }
+            Some(v) => insert_before(l, "map", field, v),
+            None => {
+                l.shift_remove(field);
+            }
+        }
+        Ok(())
+    }
+
+    /// Gives a profile a layer: a shared one by name, or a new one of its own.
+    pub fn add_layer(&mut self, profile: &str, layer: Value) -> R<()> {
+        if let Some(name) = layer.as_str() {
+            self.copy_library_layer(name)?;
+        }
+        let name = layer
+            .as_str()
+            .or(layer.get("name").and_then(Value::as_str))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if name.is_empty() {
+            return Err("a layer needs a name".into());
+        }
+        let p = self.profile(profile)?;
+        let list = p
+            .entry("layers")
+            .or_insert_with(|| Value::Array(vec![]))
+            .as_array_mut()
+            .ok_or("layers is not a list")?;
+        if list.iter().any(|l| l.as_str().map_or(is_named(l, &name), |n| n == name)) {
+            return Err(format!("{profile} already has a layer called {name}"));
+        }
+        list.push(layer);
+        Ok(())
+    }
+
+    pub fn remove_layer(&mut self, profile: &str, layer: &str) -> R<()> {
+        let p = self.profile(profile)?;
+        if let Some(list) = p.get_mut("layers").and_then(Value::as_array_mut) {
+            list.retain(|l| !l.as_str().map_or(is_named(l, layer), |n| n == layer));
+        }
+        Ok(())
+    }
+
+    /// Turns a shared layer into this profile's own copy, so that changing it
+    /// changes nothing elsewhere.
+    pub fn own_layer(&mut self, profile: &str, layer: &str) -> R<()> {
+        let mut copy = Map::new();
+        copy.insert("name".into(), layer.into());
+        copy.extend(self.layer(profile, layer)?.clone());
+        let list = self.profile(profile)?.get_mut("layers").and_then(Value::as_array_mut);
+        if let Some(l) = list.into_iter().flatten().find(|l| l.as_str() == Some(layer)) {
+            *l = Value::Object(copy);
+        }
+        Ok(())
+    }
+
     /// Sets what a key ("A", "Guide.Tap", "LeftStick") does; None takes the
     /// entry out, so it does what it would without one. A whole stick's entry
-    /// replaces its directions' and the other way round.
+    /// replaces its directions'.
     pub fn bind(&mut self, profile: &str, on: On, key: &str, outputs: Option<&[String]>) -> R<()> {
         let target = match on {
             None => self.profile(profile)?,
             Some(l) => self.layer(profile, l)?,
         };
-        let map = target.entry("map").or_insert_with(|| Value::Object(Map::new())).as_object_mut().ok_or("map is not an object")?;
+        let map = target
+            .entry("map")
+            .or_insert_with(|| Value::Object(Map::new()))
+            .as_object_mut()
+            .ok_or("map is not an object")?;
         let Some(outputs) = outputs else {
             map.shift_remove(key);
             return Ok(());
@@ -84,7 +173,15 @@ impl Document {
                     map.shift_remove(d.name());
                 }
             } else if c.is_stick_direction() {
-                map.shift_remove(c.whole().unwrap().name());
+                // One key of WASD can differ; a stick that points can't press.
+                let whole = c.whole().unwrap().name();
+                if !map
+                    .get(whole)
+                    .and_then(Value::as_str)
+                    .is_some_and(|w| DIRECTION_SETS.iter().any(|s| s.0 == w))
+                {
+                    map.shift_remove(whole);
+                }
             }
         }
         let value = match outputs {
@@ -92,7 +189,15 @@ impl Document {
             [one] => one.clone().into(),
             many => many.to_vec().into(),
         };
-        map.insert(key.into(), value);
+        match map.get_mut(key) {
+            // Other systems keep theirs.
+            Some(Value::Object(each)) => {
+                each.insert(Platform::current().key().into(), value);
+            }
+            _ => {
+                map.insert(key.into(), value);
+            }
+        }
         Ok(())
     }
 
@@ -147,7 +252,9 @@ impl Document {
     }
 
     fn free_name(&self, want: &str) -> String {
-        let taken = |n: &str| self.0.get("profiles").and_then(Value::as_array).into_iter().flatten().any(|p| is_named(p, n));
+        let taken = |n: &str| {
+            self.0.get("profiles").and_then(Value::as_array).into_iter().flatten().any(|p| is_named(p, n))
+        };
         if !taken(want) {
             return want.into();
         }
@@ -162,7 +269,13 @@ impl Document {
         let o = spec.as_object_mut().ok_or("a profile is an object")?;
         o.insert("name".into(), name.clone().into());
         o.shift_remove("default");
-        let named: Vec<String> = o.get("layers").and_then(Value::as_array).into_iter().flatten().filter_map(|l| l.as_str().map(String::from)).collect();
+        let named: Vec<String> = o
+            .get("layers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|l| l.as_str().map(String::from))
+            .collect();
         for l in named {
             self.copy_library_layer(&l)?;
         }
@@ -238,7 +351,8 @@ fn inline(v: &Value) -> String {
     match v {
         Value::Object(o) if o.is_empty() => "{}".into(),
         Value::Object(o) => {
-            let items: Vec<String> = o.iter().map(|(k, v)| format!("{}: {}", Value::from(k.as_str()), inline(v))).collect();
+            let items: Vec<String> =
+                o.iter().map(|(k, v)| format!("{}: {}", Value::from(k.as_str()), inline(v))).collect();
             format!("{{ {} }}", items.join(", "))
         }
         Value::Array(a) => format!("[{}]", a.iter().map(inline).collect::<Vec<_>>().join(", ")),
@@ -266,7 +380,9 @@ fn write(out: &mut String, v: &Value, depth: usize, before: usize) {
         return;
     }
     let (open, close, items): (char, char, Vec<(String, &Value)>) = match v {
-        Value::Object(o) => ('{', '}', o.iter().map(|(k, v)| (format!("{}: ", Value::from(k.as_str())), v)).collect()),
+        Value::Object(o) => {
+            ('{', '}', o.iter().map(|(k, v)| (format!("{}: ", Value::from(k.as_str())), v)).collect())
+        }
         Value::Array(a) => ('[', ']', a.iter().map(|v| (String::new(), v)).collect()),
         _ => unreachable!("scalars are inline"),
     };
@@ -313,7 +429,10 @@ mod tests {
         d.bind("Desktop", None, "B", Some(&s(&["Esc"]))).unwrap();
         d.bind("Desktop", Some("Extra"), "X", Some(&s(&["Mod+X", "Shift"]))).unwrap();
         let (l, text) = d.checked(Mac).unwrap();
-        assert!(text.contains(r#""note": "mine""#) && text.contains(r#"{ "mac": "Cmd+C", "other": "Ctrl+C" }"#), "{text}");
+        assert!(
+            text.contains(r#""note": "mine""#) && text.contains(r#"{ "mac": "Cmd+C", "other": "Ctrl+C" }"#),
+            "{text}"
+        );
         let p = l.profile("Desktop").unwrap();
         assert_eq!(p.shown(None, "B"), (s(&["Esc"]), Origin::Here));
         assert_eq!(p.shown(Some(0), "X"), (s(&["Mod+X", "Shift"]), Origin::Here));
@@ -324,13 +443,51 @@ mod tests {
     }
 
     #[test]
+    fn each_system_keeps_its_own() {
+        let mut d = doc();
+        d.bind("Desktop", None, "A", Some(&s(&["F5"]))).unwrap();
+        let a = |p| d.checked(p).unwrap().0.profile("Desktop").unwrap().shown(None, "A").0;
+        for p in Platform::ALL {
+            let old = if p == Mac { "Cmd+C" } else { "Ctrl+C" };
+            assert_eq!(a(p), s(&[if p == Platform::current() { "F5" } else { old }]));
+        }
+    }
+
+    #[test]
+    fn layers_come_and_go() {
+        let mut d = doc();
+        d.add_layer("Desktop", "Numbers".into()).unwrap();
+        assert!(d.add_layer("Desktop", "Numbers".into()).is_err());
+        d.add_layer("Desktop", serde_json::json!({"name": "Mine", "hold": "R4", "map": {}})).unwrap();
+        d.own_layer("Desktop", "Extra").unwrap();
+        d.bind("Desktop", Some("Extra"), "A", Some(&s(&["9"]))).unwrap();
+        d.set_layer("Desktop", "Extra", "hold", Some("L5".into())).unwrap();
+        let (l, text) = d.checked(Mac).unwrap();
+        let names = |p: &str| l.profile(p).unwrap().layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names("Desktop"), ["Extra", "Numbers", "Mine"], "{text}");
+        assert_eq!(l.profile("Desktop").unwrap().shown(Some(0), "A").0, s(&["9"]));
+        assert_eq!(
+            l.profile("Game").unwrap().shown(Some(0), "A").0,
+            s(&["1"]),
+            "the shared one is as it was"
+        );
+        d.remove_layer("Desktop", "Extra").unwrap();
+        d.remove_layer("Desktop", "Numbers").unwrap();
+        assert_eq!(d.checked(Mac).unwrap().0.profile("Desktop").unwrap().layers.len(), 1);
+    }
+
+    #[test]
     fn sticks_are_whole_or_not() {
         let mut d = doc();
         d.bind("Game", None, "LeftStick", Some(&s(&["WASD"]))).unwrap();
         d.bind("Game", None, "LeftStick.Up", Some(&s(&["Q"]))).unwrap();
         let p = d.checked(Mac).unwrap().0.profile("Game").unwrap().clone();
         assert_eq!(p.shown(None, "LeftStick.Up").0, s(&["Q"]));
-        assert_eq!(p.shown(None, "LeftStick.Down").0, s(&[]));
+        assert_eq!(p.shown(None, "LeftStick.Down").0, s(&["S"]));
+        d.bind("Game", None, "LeftStick", Some(&s(&["Scroll"]))).unwrap();
+        d.bind("Game", None, "LeftStick.Up", Some(&s(&["Q"]))).unwrap();
+        let p = d.checked(Mac).unwrap().0.profile("Game").unwrap().clone();
+        assert_eq!(p.shown(None, "LeftStick.Down").0, s(&[]), "a stick that scrolled doesn't press");
         d.bind("Game", None, "LeftStick", Some(&s(&["WASD"]))).unwrap();
         let p = d.checked(Mac).unwrap().0.profile("Game").unwrap().clone();
         assert_eq!(p.shown(None, "LeftStick.Up").0, s(&["W"]));

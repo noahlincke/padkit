@@ -12,7 +12,11 @@ fn map(out: &mut Vec<String>, m: &Map, indent: &str) {
 /// "hold Guide", "RB or LB in System".
 pub fn how(l: &Layer) -> String {
     let list = |v: &[padkit_core::Control]| v.iter().map(|c| c.name()).collect::<Vec<_>>().join(" or ");
-    let mut s = if l.hold.is_empty() { format!("press {}", list(&l.toggle)) } else { format!("hold {}", list(&l.hold)) };
+    let mut s = if l.hold.is_empty() {
+        format!("press {}", list(&l.toggle))
+    } else {
+        format!("hold {}", list(&l.hold))
+    };
     if let Some(h) = &l.within {
         s += &format!(" in {h}");
     }
@@ -47,7 +51,12 @@ pub fn profile(p: &Profile) -> String {
     }
     map(&mut out, &p.map, "    ");
     for l in &p.layers {
-        out.push(format!("  {} ({}){}", l.name, how(l), if l.exclusive { ", nothing else works meanwhile" } else { "" }));
+        out.push(format!(
+            "  {} ({}){}",
+            l.name,
+            how(l),
+            if l.exclusive { ", nothing else works meanwhile" } else { "" }
+        ));
         map(&mut out, &l.map, "    ");
     }
     out.join("\n")

@@ -7,7 +7,7 @@ Installs padkit on Windows for this user, or takes it back out. Safe to rerun.
   install-windows.ps1 -Uninstall   stop padkit and remove it; your layout stays
 
 What it changes:
-  %LOCALAPPDATA%\padkit\bin        padkit.exe, padkit-app.exe and SDL3.dll
+  %LOCALAPPDATA%\padkit\bin        the programs, SDL3.dll and the icon
   ~\.config\padkit\layout.json     only if missing
   Start menu "padkit"              opens the app
   Task Scheduler "padkit"          starts the agent at logon, unelevated, no window
@@ -95,7 +95,7 @@ if ($Uninstall) {
 }
 
 if ($release) {
-    $files = 'padkit.exe', 'padkit-app.exe', 'SDL3.dll' | ForEach-Object { Join-Path $here $_ }
+    $files = 'padkit.exe', 'padkit-app.exe', 'SDL3.dll', 'padkit.ico' | ForEach-Object { Join-Path $here $_ }
 } else {
     $repo = Split-Path -Parent $here
     if (-not $NoBuild) {
@@ -109,7 +109,7 @@ if ($release) {
             if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
         } finally { Pop-Location }
     }
-    $files = 'target\release\padkit.exe', 'target\release\padkit-app.exe', 'vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin\SDL3.dll' | ForEach-Object { Join-Path $repo $_ }
+    $files = 'target\release\padkit.exe', 'target\release\padkit-app.exe', 'vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin\SDL3.dll', 'packaging\icons\padkit.ico' | ForEach-Object { Join-Path $repo $_ }
 }
 foreach ($f in $files) { if (-not (Test-Path $f)) { throw "missing $f" } }
 
@@ -139,6 +139,7 @@ if ($LASTEXITCODE -ne 0) { throw 'fix the layout, then run this again' }
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 $link.TargetPath = $appExe
+$link.IconLocation = Join-Path $bin 'padkit.ico'
 $link.Description = 'See and change what your controller does'
 $link.Save()
 

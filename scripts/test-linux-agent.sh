@@ -10,7 +10,7 @@ cargo build --locked
 cargo test --locked --no-run
 target/debug/padkit agent --layout crates/padkit/tests/e2e.json >"$log" 2>&1 &
 agent=$!
-trap 'kill $agent 2>/dev/null; echo "--- the agent'"'"'s log"; cat "$log"' EXIT
+trap 'kill $agent 2>/dev/null || true; echo "--- the agent'"'"'s log"; cat "$log"' EXIT
 for _ in $(seq 50); do target/debug/padkit ping >/dev/null 2>&1 && break; sleep 0.1; done
 target/debug/padkit status
 target/debug/padkit verify

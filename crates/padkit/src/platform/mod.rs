@@ -37,10 +37,10 @@ pub trait Backend {
 }
 
 #[cfg(windows)]
-mod windows;
-#[cfg(windows)]
 #[path = "seal_windows.rs"]
 pub mod seal;
+#[cfg(windows)]
+mod windows;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -74,4 +74,33 @@ pub fn new(live: bool) -> Box<dyn Backend> {
     return Box::new(macos::Mac::new(live));
     #[cfg(target_os = "linux")]
     return Box::new(linux::Linux::new(live));
+}
+
+/// Asks the system to start the installed agent.
+pub fn start_agent() {
+    #[cfg(target_os = "macos")]
+    macos::start_agent();
+    #[cfg(windows)]
+    let _ = std::process::Command::new("schtasks").args(["/run", "/tn", "padkit"]).output();
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("systemctl").args(["--user", "start", "padkit"]).output();
+}
+
+#[cfg(windows)]
+pub use windows::steam_folder;
+
+/// The window's frame, the system's way.
+pub mod window {
+    use sdl3_sys::everything::SDL_Window;
+
+    #[cfg(target_os = "macos")]
+    pub fn dress(window: *mut SDL_Window) {
+        super::macos::dress_window(window);
+    }
+    #[cfg(windows)]
+    pub fn dress(window: *mut SDL_Window) {
+        super::windows::dress_window(window);
+    }
+    #[cfg(target_os = "linux")]
+    pub fn dress(_: *mut SDL_Window) {}
 }

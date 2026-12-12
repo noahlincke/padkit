@@ -8,6 +8,7 @@ mod input;
 mod paths;
 mod platform;
 mod state;
+mod ui;
 
 use padkit_core::{Layout, Platform};
 use std::io::Write;
@@ -17,7 +18,8 @@ use std::sync::Mutex;
 static LOG: Mutex<Option<std::fs::File>> = Mutex::new(None);
 
 pub fn log(s: &str) {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let secs =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let line = format!("{} {s}\n", timestamp(secs));
     match LOG.lock().ok().as_deref_mut().and_then(|f| f.as_mut()) {
         Some(f) => {
@@ -97,6 +99,14 @@ pub fn main() {
             }
             agent::Agent::new(layout, log_file, dry_run).run()
         }
+        "app" => open_app(layout),
+        "picture" => match rest.get(1) {
+            Some(f) => ui::picture(layout, f.into(), &rest[2..].join(" ")),
+            None => {
+                Err("padkit picture FILE [games | settings | :PROFILE:CONTROLLER:#LAYER:!PRESSED:CONTROL]"
+                    .into())
+            }
+        },
         "check" => check(&layout),
         "new-layout" => new_layout(&layout),
         "show" => agent::show(&layout, arg.as_deref()).map(|s| println!("{s}")),
@@ -179,4 +189,22 @@ fn check(path: &Path) -> Result<(), String> {
     }
 }
 
-pub fn app_main() {}
+/// The app. Before it seals itself it makes sure there is a layout to show
+/// and an agent doing the work.
+fn open_app(layout: PathBuf) -> Result<(), String> {
+    if layout.symlink_metadata().is_err() {
+        new_layout(&layout)?;
+    }
+    if control::ask("ping").is_err() {
+        platform::start_agent();
+    }
+    ui::run(layout)
+}
+
+/// The app's own program on Windows, with no console to print to.
+pub fn app_main() {
+    if let Err(e) = open_app(paths::layout()) {
+        let _ = std::fs::write(paths::support().join("app-error.txt"), e);
+        std::process::exit(1);
+    }
+}

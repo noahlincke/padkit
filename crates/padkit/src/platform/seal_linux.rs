@@ -46,7 +46,14 @@ fn filter(role: Role) -> Vec<libc::sock_filter> {
     // The x32 twins of every syscall.
     f.extend([ins(BPF_JMP | BPF_JGE | BPF_K, 0, 1, 0x4000_0000), refuse(EPERM)]);
     // Sockets: only local ones and netlink.
-    f.extend([eq(SYS_socket as u32, 0, 5), load(ARG0), eq(AF_UNIX as u32, 1, 0), eq(AF_NETLINK as u32, 0, 1), allow, refuse(EACCES)]);
+    f.extend([
+        eq(SYS_socket as u32, 0, 5),
+        load(ARG0),
+        eq(AF_UNIX as u32, 1, 0),
+        eq(AF_NETLINK as u32, 0, 1),
+        allow,
+        refuse(EACCES),
+    ]);
     // Threads yes, processes no. clone3 hides its flags behind a pointer, so
     // libc is told it doesn't exist and uses clone.
     f.extend([
@@ -58,7 +65,15 @@ fn filter(role: Role) -> Vec<libc::sock_filter> {
         eq(SYS_clone3 as u32, 0, 1),
         refuse(ENOSYS),
     ]);
-    let mut never = vec![SYS_execve, SYS_execveat, SYS_ptrace, SYS_process_vm_readv, SYS_process_vm_writev, PIDFD_GETFD, SYS_bpf];
+    let mut never = vec![
+        SYS_execve,
+        SYS_execveat,
+        SYS_ptrace,
+        SYS_process_vm_readv,
+        SYS_process_vm_writev,
+        PIDFD_GETFD,
+        SYS_bpf,
+    ];
     // io_uring can open sockets without asking for a socket.
     never.extend([IO_URING_SETUP, IO_URING_SETUP + 1, IO_URING_SETUP + 2]);
     #[cfg(target_arch = "x86_64")]
@@ -85,7 +100,13 @@ const CHANGE: u64 = 1 | WRITE_FILE | 0b1_1111_1111 << 4;
 /// Allows reading the system and padkit's own files, and writing only the
 /// latter. Returns whether the kernel has Landlock.
 fn landlock(role: Role, read: &[&Path], write: &[&Path]) -> Result<bool, String> {
-    let sys = |r: i64| if r < 0 { Err(std::io::Error::last_os_error().to_string()) } else { Ok(r) };
+    let sys = |r: i64| {
+        if r < 0 {
+            Err(std::io::Error::last_os_error().to_string())
+        } else {
+            Ok(r)
+        }
+    };
     unsafe {
         let version = libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<u8>(), 0usize, 1u32);
         if version < 1 {
@@ -95,7 +116,9 @@ fn landlock(role: Role, read: &[&Path], write: &[&Path]) -> Result<bool, String>
         let fd = sys(libc::syscall(libc::SYS_landlock_create_ruleset, &handled, 8usize, 0u32))? as i32;
         let allow = |p: &Path, access: u64| {
             use std::os::unix::ffi::OsStrExt;
-            let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else { return };
+            let Ok(c) = std::ffi::CString::new(p.as_os_str().as_bytes()) else {
+                return;
+            };
             let at = libc::open(c.as_ptr(), libc::O_PATH | libc::O_CLOEXEC);
             if at < 0 {
                 return;
@@ -150,7 +173,13 @@ pub fn seal(role: Role, read: &[&Path], write: &[&Path]) -> Result<(), String> {
         }
         let mut f = filter(role);
         let prog = libc::sock_fprog { len: f.len() as u16, filter: f.as_mut_ptr() };
-        if libc::syscall(libc::SYS_seccomp, libc::SECCOMP_SET_MODE_FILTER, libc::SECCOMP_FILTER_FLAG_TSYNC, &prog) != 0 {
+        if libc::syscall(
+            libc::SYS_seccomp,
+            libc::SECCOMP_SET_MODE_FILTER,
+            libc::SECCOMP_FILTER_FLAG_TSYNC,
+            &prog,
+        ) != 0
+        {
             return Err(std::io::Error::last_os_error().to_string());
         }
     }
@@ -160,7 +189,8 @@ pub fn seal(role: Role, read: &[&Path], write: &[&Path]) -> Result<(), String> {
 /// Whether a process runs under a filter it can't leave, from its /proc entry.
 pub fn sealed(pid: i32) -> bool {
     let s = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-    let has = |k: &str, v: &str| s.lines().any(|l| l.split_once(':').is_some_and(|(a, b)| a == k && b.trim() == v));
+    let has =
+        |k: &str, v: &str| s.lines().any(|l| l.split_once(':').is_some_and(|(a, b)| a == k && b.trim() == v));
     has("Seccomp", "2") && has("NoNewPrivs", "1")
 }
 
@@ -179,7 +209,13 @@ mod tests {
     #[test]
     fn the_kernel_refuses_everything_listed() {
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "platform::seal::tests::sealed_child", "--ignored", "--nocapture", "--test-threads=1"])
+            .args([
+                "--exact",
+                "platform::seal::tests::sealed_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
@@ -197,7 +233,9 @@ mod tests {
         UnixStream::connect(&bus).unwrap();
         let secret = home().join(format!(".padkit-secret-{}", std::process::id()));
         std::fs::write(&secret, "x").unwrap();
-        let locked = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<u8>(), 0usize, 1u32) } > 0;
+        let locked =
+            unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<u8>(), 0usize, 1u32) }
+                > 0;
         let pid = std::process::id() as i32;
         assert!(!sealed(pid));
         // A thread from before the seal is under it too.
@@ -211,7 +249,10 @@ mod tests {
 
         assert!(sealed(pid));
         assert!(TcpStream::connect(to).is_err(), "TCP");
-        assert!(TcpStream::connect("[::1]:9").is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied), "IPv6");
+        assert!(
+            TcpStream::connect("[::1]:9").is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied),
+            "IPv6"
+        );
         assert!(UdpSocket::bind("127.0.0.1:0").is_err(), "UDP");
         assert!(TcpListener::bind("127.0.0.1:0").is_err(), "listening");
         assert!(UnixStream::connect(&bus).is_err(), "the message bus");

@@ -133,7 +133,11 @@ fn platforms_differ_where_they_should() {
 
 #[test]
 fn bad_layouts_say_what_is_wrong() {
-    let err = |p: &str| Layout::parse(&format!(r#"{{"profiles": [{{"name": "D", "default": true, {p}}}]}}"#), Platform::Mac).unwrap_err().0;
+    let err = |p: &str| {
+        Layout::parse(&format!(r#"{{"profiles": [{{"name": "D", "default": true, {p}}}]}}"#), Platform::Mac)
+            .unwrap_err()
+            .0
+    };
     assert_eq!(err(r#""map": {"Nope": "A"}"#), "D: no control is called Nope");
     assert_eq!(err(r#""map": {"A": "Ctrl+Nope"}"#), "D/A: nothing is called Nope");
     assert!(err(r#""map": {"LeftStick": "A"}"#).contains("LeftStick can be Pointer"));
@@ -143,13 +147,23 @@ fn bad_layouts_say_what_is_wrong() {
     assert!(err(r#""layers": [{"name": "L", "map": {}}]"#).contains("needs a \"hold\""));
     assert!(err(r#""layers": [{"name": "L", "hold": "L4", "in": "X"}]"#).contains("is in X"));
     for bad in [
-        r#"{"walk": "LeftStick", "aim": "LeftStick"}"#, r#"{"with": "Wheel"}"#, r#"{"repeatMs": 5}"#,
-        r#"{"aimRadius": [0.4, 0.1]}"#, r#"{"pauseAfter": ["Nope"]}"#, r#"{"bogus": 1}"#,
+        r#"{"walk": "LeftStick", "aim": "LeftStick"}"#,
+        r#"{"with": "Wheel"}"#,
+        r#"{"repeatMs": 5}"#,
+        r#"{"aimRadius": [0.4, 0.1]}"#,
+        r#"{"pauseAfter": ["Nope"]}"#,
+        r#"{"bogus": 1}"#,
     ] {
         assert!(err(&format!(r#""clickToMove": {bad}"#)).starts_with("D/clickToMove"), "{bad}");
     }
-    assert!(Layout::parse(r#"{"profiles": [{"name": "D"}]}"#, Platform::Mac).unwrap_err().0.contains("default"));
-    assert!(Layout::parse(r#"{"blocks": {}, "profiles": []}"#, Platform::Mac).unwrap_err().0.contains("0.2"), "the old format says so");
+    assert!(Layout::parse(r#"{"profiles": [{"name": "D"}]}"#, Platform::Mac)
+        .unwrap_err()
+        .0
+        .contains("default"));
+    assert!(
+        Layout::parse(r#"{"blocks": {}, "profiles": []}"#, Platform::Mac).unwrap_err().0.contains("0.2"),
+        "the old format says so"
+    );
 }
 
 #[test]
@@ -196,7 +210,7 @@ fn a_stick_scrolls_the_way_it_points() {
 
 #[test]
 fn right_pad_mouse_and_tap() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.touch(0.0, 1, Some(Touch::new(0.5, 0.5)));
     match p.touch(0.004, 1, Some(Touch::new(0.52, 0.49))).last() {
         Some(Move(dx, dy)) => assert!(*dx > 0.0 && *dy < 0.0),
@@ -219,7 +233,7 @@ fn right_pad_mouse_and_tap() {
 
 #[test]
 fn left_pad_scrolls_up_and_down_only() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.touch(0.0, 0, Some(Touch::new(0.5, 0.5)));
     match p.touch(0.004, 0, Some(Touch::new(0.55, 0.55))).last() {
         Some(Scroll(dx, dy)) => assert!(*dy > 0.0 && *dx == 0.0, "natural scrolling"),
@@ -231,7 +245,7 @@ fn left_pad_scrolls_up_and_down_only() {
 
 #[test]
 fn app_switcher() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     assert_eq!(p.press(0.0, &[Guide]), []);
     assert_eq!(keys(p.run(0.15)), NOTHING, "holding Guide alone sends nothing");
     assert_eq!(p.layers(), ["System"]);
@@ -252,10 +266,10 @@ fn app_switcher() {
 
 #[test]
 fn guide_then_a_button_before_the_delay_is_a_hold() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.press(0.0, &[Guide]);
     assert_eq!(keys(p.press(0.03, &[RB])), ["+Super", "+Tab"]);
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.press(0.0, &[Guide]);
     assert_eq!(keys(p.press(0.02, &[B])), ["+Esc"]);
     p.release(0.1, &[Guide, B]);
@@ -272,12 +286,16 @@ fn a_tap_of_guide() {
     p.press(1.0, &[Guide]);
     p.run(1.2);
     assert_eq!(p.layers(), ["System"]);
-    assert_eq!(p.release(1.22, &[Guide]), [Output::System(System::Keyboard)], "past the hold delay but short: still a tap");
+    assert_eq!(
+        p.release(1.22, &[Guide]),
+        [Output::System(System::Keyboard)],
+        "past the hold delay but short: still a tap"
+    );
     p.press(2.0, &[Guide]);
     p.run(2.6);
     assert_eq!(p.release(2.65, &[Guide]), [], "a long hold is not");
 
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.press(0.0, &[Guide]);
     assert!(p.xbox().is_empty());
     p.release(0.06, &[Guide]);
@@ -290,12 +308,16 @@ fn a_tap_of_guide() {
 
 #[test]
 fn system_layer() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.press(0.0, &[Guide]);
     p.run(0.2);
     assert_eq!(keys(p.press(0.25, &[A])), ["+Enter"]);
     assert_eq!(keys(p.release(0.3, &[A])), ["-Enter"]);
-    assert_eq!(keys(p.press(0.35, &[Menu, R4])), ["Overview", "Forward"], "Guide + R4 is forward, not Numbers");
+    assert_eq!(
+        keys(p.press(0.35, &[Menu, R4])),
+        ["Overview", "Forward"],
+        "Guide + R4 is forward, not Numbers"
+    );
     assert_eq!(p.layers(), ["System"]);
     p.release(0.45, &[R4, Menu]);
     assert_eq!(keys(p.axes(0.5, &[("RT", 1.0)])), ["+RightClick"]);
@@ -331,7 +353,7 @@ fn held_button_stays_silent_across_layer_change() {
 
 #[test]
 fn a_held_button_whose_job_stays_carries_on() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.axes(0.0, &[("RT", 1.0)]);
     p.press(0.1, &[X]);
     p.press(0.2, &[R4]);
@@ -346,13 +368,11 @@ fn a_held_button_whose_job_stays_carries_on() {
 // ── Toggles ─────────────────────────────────────────────────────────────
 
 fn toggles() -> Pad {
-    Pad::new(one(
-        r#"{"name": "T", "default": true, "map": {"RB": "R", "A": "A"},
+    Pad::new(one(r#"{"name": "T", "default": true, "map": {"RB": "R", "A": "A"},
             "layers": [
               {"name": "Host", "hold": "L4", "exclusive": true, "map": {"A": "H", "B": "J"}},
               {"name": "Sub", "toggle": "RB", "in": "Host", "cancelMs": 400, "map": {"A": "X"}}
-            ]}"#,
-    ))
+            ]}"#))
 }
 
 #[test]
@@ -398,7 +418,7 @@ fn used_toggle_stays_until_pressed_again() {
 
 #[test]
 fn gamepad_passes_everything_through() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     let axes = [("LX", -0.5), ("LY", 0.25), ("RX", 0.1), ("RT", 0.2)];
     let out = p.at(0.0, &[A, Menu, DUp, Share, L5], &[], &axes);
     assert_eq!(keys(out), NOTHING);
@@ -409,7 +429,7 @@ fn gamepad_passes_everything_through() {
 
 #[test]
 fn numbers_keep_the_game_moving() {
-    let mut p = Pad::new(own(Platform::Mac, "Games"));
+    let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.press(0.0, &[R4]);
     let out = p.at(0.05, &[X, DUp, RB], &[], &[("LY", -1.0), ("LT", 1.0)]);
     assert_eq!(keys(out), ["+1", "+5", "+0"]);
@@ -424,7 +444,12 @@ fn numbers_keep_the_game_moving() {
 fn grips_as_the_dpad() {
     let mut p = Pad::new(game(Platform::Mac, "Path of Exile 2"));
     p.axes(0.0, &[("LX", -1.0)]);
-    for (t, grip, to) in [(0.1, L4, PadButton::DLeft), (0.2, R4, PadButton::DRight), (0.3, L5, PadButton::DUp), (0.4, R5, PadButton::DDown)] {
+    for (t, grip, to) in [
+        (0.1, L4, PadButton::DLeft),
+        (0.2, R4, PadButton::DRight),
+        (0.3, L5, PadButton::DUp),
+        (0.4, R5, PadButton::DDown),
+    ] {
         assert_eq!(keys(p.press(t, &[grip])), NOTHING, "no keyboard or mouse at all");
         assert_eq!(p.xbox(), [to], "{grip}");
         assert_eq!(p.e.pad_state().sticks[0], -1.0, "{grip}: the left stick keeps walking");
@@ -450,7 +475,7 @@ fn analog_outputs_from_anything() {
 fn profile_switch_lets_go() {
     let mut p = Pad::new(own(Platform::Mac, "Desktop"));
     assert_eq!(keys(p.press(0.0, &[R5])), ["+Shift"]);
-    assert_eq!(keys(p.e.set_profile(own(Platform::Mac, "Games"))), ["-Shift"]);
+    assert_eq!(keys(p.e.set_profile(own(Platform::Mac, "Gamepad"))), ["-Shift"]);
     assert_eq!(keys(p.tick(0.1)), NOTHING);
     p.e.set_profile(own(Platform::Mac, "Desktop"));
     assert_eq!(keys(p.tick(0.2)), NOTHING, "R5, still held, waits for release");
@@ -461,7 +486,9 @@ fn profile_switch_lets_go() {
 #[test]
 fn xbox_report_bytes() {
     let mut s = PadState::default();
-    for b in [PadButton::A, PadButton::Menu, PadButton::RS, PadButton::Share, PadButton::DUp, PadButton::DRight] {
+    for b in
+        [PadButton::A, PadButton::Menu, PadButton::RS, PadButton::Share, PadButton::DUp, PadButton::DRight]
+    {
         s.press(b);
     }
     (s.sticks[0], s.sticks[1], s.triggers[1]) = (-1.0, 1.0, 1.0);
@@ -472,7 +499,16 @@ fn xbox_report_bytes() {
     assert_eq!(r[11..13], [0xFF, 0x03], "RT 1023");
     assert_eq!(r[13..17], [2, 0x01, 0x08 | 0x40, 0x01], "hat up-right, A, Menu and RS, Share");
     let mut s = PadState::default();
-    for b in [PadButton::B, PadButton::X, PadButton::Y, PadButton::LB, PadButton::RB, PadButton::View, PadButton::Guide, PadButton::LS] {
+    for b in [
+        PadButton::B,
+        PadButton::X,
+        PadButton::Y,
+        PadButton::LB,
+        PadButton::RB,
+        PadButton::View,
+        PadButton::Guide,
+        PadButton::LS,
+    ] {
         s.press(b);
     }
     assert_eq!(xbox::encode(&s)[13..16], [0, 0x02 | 0x08 | 0x10 | 0x40 | 0x80, 0x04 | 0x10 | 0x20]);
@@ -497,10 +533,16 @@ fn profiles_by_app() {
     let exe = |p: &str| AppInfo { windows_path: Some(p.into()), ..Default::default() };
     assert_eq!(pick(mac("com.apple.Safari")), ("Desktop".into(), Why::AnyApp));
     assert_eq!(pick(mac("com.GGG.PathOfExile")), ("Path of Exile".into(), Why::Suggested));
-    assert_eq!(pick(exe(r"C:\Program Files (x86)\Epic Games\unknown\a.exe")), ("Games".into(), Why::AnyGame));
+    assert_eq!(
+        pick(exe(r"C:\Program Files (x86)\Epic Games\unknown\a.exe")),
+        ("Gamepad".into(), Why::AnyGame)
+    );
     let poe2 = exe(r"D:\SteamLibrary\steamapps\common\Path of Exile 2\PathOfExileSteam.exe");
     assert_eq!(pick(poe2.clone()), ("Path of Exile 2".into(), Why::Suggested));
-    assert_eq!(pick(exe(r"D:\Games\World of Warcraft\_retail_\Wow.exe")), ("World of Warcraft".into(), Why::Suggested));
+    assert_eq!(
+        pick(exe(r"D:\Games\World of Warcraft\_retail_\Wow.exe")),
+        ("World of Warcraft".into(), Why::Suggested)
+    );
     assert_eq!(profile_for(None, &l).1, Why::Default);
 
     // The layout's own word beats the library's, and the library can be off.
@@ -509,10 +551,10 @@ fn profiles_by_app() {
     let off = d.checked(Platform::Mac).unwrap().0;
     assert_eq!(profile_for(Some(&poe2), &off).1, Why::AnyGame);
     d.setting("suggestions", true.into()).unwrap();
-    d.assign("steam:Path of Exile 2", Some("Games")).unwrap();
+    d.assign("steam:Path of Exile 2", Some("Gamepad")).unwrap();
     let own = d.checked(Platform::Mac).unwrap().0;
     let (p, why) = profile_for(Some(&poe2), &own);
-    assert_eq!((p.name.as_str(), why), ("Games", Why::Named));
+    assert_eq!((p.name.as_str(), why), ("Gamepad", Why::Named));
 }
 
 // ── Click to move ───────────────────────────────────────────────────────
@@ -524,7 +566,10 @@ fn poe_walks_holding_the_button() {
     assert_eq!(places(&out), [Place { cx: 0.5, cy: 0.45, dx: 0.2, dy: 0.0 }]);
     assert_eq!(keys(out), ["+MiddleClick"]);
     assert_eq!(places(&p.tick(0.004)), [], "a still stick isn't placed again");
-    assert_eq!(places(&p.axes(0.008, &[("LX", 0.0), ("LY", -0.9)])), [Place { cx: 0.5, cy: 0.45, dx: 0.0, dy: -0.2 }]);
+    assert_eq!(
+        places(&p.axes(0.008, &[("LX", 0.0), ("LY", -0.9)])),
+        [Place { cx: 0.5, cy: 0.45, dx: 0.0, dy: -0.2 }]
+    );
     let stop = p.axes(0.012, &[("LY", 0.0)]);
     assert_eq!(places(&stop), [], "at rest the trackpad keeps the pointer");
     assert_eq!(keys(stop), ["-MiddleClick"]);

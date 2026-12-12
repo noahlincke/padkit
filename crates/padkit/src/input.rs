@@ -58,7 +58,11 @@ fn mappings() -> impl Iterator<Item = &'static str> {
 /// Where a controller's touchpad goes: 0 is padkit's left pad, 1 its right.
 /// A lone touchpad (DualSense, DualShock 4) is the right one, the pointer.
 fn pad_slot(touchpad: i32, count: i32) -> usize {
-    if count == 1 { 1 } else { touchpad as usize }
+    if count == 1 {
+        1
+    } else {
+        touchpad as usize
+    }
 }
 
 pub enum Change {
@@ -195,7 +199,8 @@ impl Input {
                 if t == SDL_EVENT_GAMEPAD_ADDED {
                     // A Steam Controller wins over whatever pad was opened first.
                     let valve = SDL_GetGamepadVendorForID(e.gdevice.which) == VALVE;
-                    let replace = !self.gamepad.is_null() && valve && SDL_GetGamepadVendor(self.gamepad) != VALVE;
+                    let replace =
+                        !self.gamepad.is_null() && valve && SDL_GetGamepadVendor(self.gamepad) != VALVE;
                     if replace {
                         SDL_CloseGamepad(self.gamepad);
                         self.gamepad = ptr::null_mut();
@@ -277,13 +282,20 @@ impl Input {
             let mut pct: i32 = -1;
             SDL_GetGamepadPowerInfo(g, &mut pct);
             let battery = if pct >= 0 { format!(", battery {pct}%") } else { String::new() };
-            Some((cstr(SDL_GetGamepadName(g)), SDL_GetGamepadVendor(g), SDL_GetGamepadProduct(g), format!("{link}{battery}")))
+            Some((
+                cstr(SDL_GetGamepadName(g)),
+                SDL_GetGamepadVendor(g),
+                SDL_GetGamepadProduct(g),
+                format!("{link}{battery}"),
+            ))
         }
     }
 
     pub fn describe(&self) -> String {
         match self.identity() {
-            Some((name, vendor, product, link)) => format!("{name} [{vendor:04x}:{product:04x}, {link}]"),
+            Some((name, vendor, product, link)) => {
+                format!("{name} [{vendor:04x}:{product:04x}, {link}]")
+            }
             None => "no controller".into(),
         }
     }

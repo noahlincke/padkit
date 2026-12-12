@@ -322,11 +322,26 @@ pub fn parse_chord(text: &str, p: Platform) -> Result<Vec<Act>, String> {
 pub fn passthrough(c: Control) -> Option<&'static str> {
     use Control::*;
     Some(match c {
-        A => "Xbox.A", B => "Xbox.B", X => "Xbox.X", Y => "Xbox.Y", LB => "Xbox.LB", RB => "Xbox.RB",
-        View => "Xbox.View", Menu => "Xbox.Menu", LS => "Xbox.LS", RS => "Xbox.RS", Guide => "Xbox.Guide",
-        Share => "Xbox.Share", LT => "Xbox.LT", RT => "Xbox.RT",
-        DUp => "Xbox.DPad.Up", DDown => "Xbox.DPad.Down", DLeft => "Xbox.DPad.Left", DRight => "Xbox.DPad.Right",
-        LeftStick => "Xbox.LeftStick", RightStick => "Xbox.RightStick",
+        A => "Xbox.A",
+        B => "Xbox.B",
+        X => "Xbox.X",
+        Y => "Xbox.Y",
+        LB => "Xbox.LB",
+        RB => "Xbox.RB",
+        View => "Xbox.View",
+        Menu => "Xbox.Menu",
+        LS => "Xbox.LS",
+        RS => "Xbox.RS",
+        Guide => "Xbox.Guide",
+        Share => "Xbox.Share",
+        LT => "Xbox.LT",
+        RT => "Xbox.RT",
+        DUp => "Xbox.DPad.Up",
+        DDown => "Xbox.DPad.Down",
+        DLeft => "Xbox.DPad.Left",
+        DRight => "Xbox.DPad.Right",
+        LeftStick => "Xbox.LeftStick",
+        RightStick => "Xbox.RightStick",
         _ => return None,
     })
 }

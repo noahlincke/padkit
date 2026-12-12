@@ -97,7 +97,8 @@ impl PadTracker {
                 self.prev_delta = d;
                 d = if avg.0.hypot(avg.1) < 0.0006 { (0.0, 0.0) } else { avg };
                 if dt > 0.0 {
-                    self.velocity = (self.velocity.0 * 0.6 + d.0 / dt * 0.4, self.velocity.1 * 0.6 + d.1 / dt * 0.4);
+                    self.velocity =
+                        (self.velocity.0 * 0.6 + d.0 / dt * 0.4, self.velocity.1 * 0.6 + d.1 / dt * 0.4);
                     s.speed = d.0.hypot(d.1) / dt;
                 }
                 s.dx = d.0;

@@ -23,11 +23,19 @@ bad() { echo "FAIL  $1"; fail=1; }
 
 if [ "$mode" != "--agent" ]; then
 # A new dependency fails this until someone reviews it and adds it here.
-reviewed="block2 core-foundation core-foundation-sys equivalent foldhash hashbrown indexmap itoa libc memchr
-objc2 objc2-encode padkit padkit-core pkg-config proc-macro2 quote sdl3-sys serde serde_core serde_derive serde_json syn
-unicode-ident vcpkg vigem-client winapi winapi-i686-pc-windows-gnu winapi-x86_64-pc-windows-gnu windows-sys
-windows-targets windows_aarch64_gnullvm windows_aarch64_msvc windows_i686_gnu windows_i686_gnullvm
-windows_i686_msvc windows_x86_64_gnu windows_x86_64_gnullvm windows_x86_64_msvc zmij"
+reviewed="accesskit ahash arrayvec autocfg bitflags block2 bumpalo bytemuck bytemuck_derive cfg-if color core-foundation
+core-foundation-sys ecolor egui either emath epaint equivalent errno euclid fearless_simd fearless_simd_macros
+foldhash font-types gethostname getrandom guillotiere harfrust hashbrown indexmap itertools itoa js-sys kurbo
+libc linebender_resource_handle linux-raw-sys lock_api log memchr nohash-hasher num-traits objc2 objc2-encode
+once_cell padkit padkit-core parking_lot parking_lot_core peniko pkg-config polycool proc-macro2 profiling
+quote r-efi read-fonts redox_syscall rustix rustversion scopeguard sdl3-sys self_cell serde serde_core
+serde_derive serde_json skrifa smallvec stable_deref_trait syn synstructure thiserror thiserror-impl unicode-
+general-category unicode-ident unicode-properties unicode-segmentation uuid vcpkg vello_common vello_cpu
+version_check vigem-client wasm-bindgen wasm-bindgen-macro wasm-bindgen-macro-support wasm-bindgen-shared
+winapi winapi-i686-pc-windows-gnu winapi-x86_64-pc-windows-gnu windows-link windows-sys windows-targets
+windows_aarch64_gnullvm windows_aarch64_msvc windows_i686_gnu windows_i686_gnullvm windows_i686_msvc
+windows_x86_64_gnu windows_x86_64_gnullvm windows_x86_64_msvc x11rb x11rb-protocol yoke yoke-derive zerocopy
+zerocopy-derive zerofrom zerofrom-derive zmij"
 crates="$(cd "$repo" && cargo tree --locked -e normal,build --target all --prefix none | awk 'NF {print $1}' | sort -u)"
 extra="$(comm -23 <(echo "$crates") <(tr ' ' '\n' <<<"$reviewed" | sort -u))"
 if [ -z "$extra" ]; then ok "every dependency is on the reviewed list"; else bad "unreviewed dependencies: $(xargs <<<"$extra")"; fi

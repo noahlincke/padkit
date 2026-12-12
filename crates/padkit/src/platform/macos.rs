@@ -161,12 +161,12 @@ const HID_TAP: u32 = 0;
 
 fn modifier_flag(code: u16) -> Option<u64> {
     Some(match code {
-        0x37 => 0x100000,        // Command
-        0x38 | 0x3C => 0x20000,  // Shift
-        0x3A | 0x3D => 0x80000,  // Option
-        0x3B | 0x3E => 0x40000,  // Control
-        0x3F => 0x800000,        // Fn
-        0x39 => 0x10000,         // Caps Lock
+        0x37 => 0x100000,       // Command
+        0x38 | 0x3C => 0x20000, // Shift
+        0x3A | 0x3D => 0x80000, // Option
+        0x3B | 0x3E => 0x40000, // Control
+        0x3F => 0x800000,       // Fn
+        0x39 => 0x10000,        // Caps Lock
         _ => return None,
     })
 }
@@ -272,8 +272,10 @@ fn valve_devices() -> Vec<String> {
 /// mouse and keyboard too, so every input would happen twice.
 fn steam_warning() -> Option<String> {
     let running = autoreleasepool(|_| unsafe {
-        let id: Retained<AnyObject> = msg_send![class!(NSString), stringWithUTF8String: c"com.valvesoftware.steam".as_ptr()];
-        let apps: Retained<AnyObject> = msg_send![class!(NSRunningApplication), runningApplicationsWithBundleIdentifier: &*id];
+        let id: Retained<AnyObject> =
+            msg_send![class!(NSString), stringWithUTF8String: c"com.valvesoftware.steam".as_ptr()];
+        let apps: Retained<AnyObject> =
+            msg_send![class!(NSRunningApplication), runningApplicationsWithBundleIdentifier: &*id];
         let n: usize = msg_send![&*apps, count];
         n > 0
     });
@@ -281,7 +283,10 @@ fn steam_warning() -> Option<String> {
         return None;
     }
     let home = std::env::var("HOME").unwrap_or_default();
-    let text = std::fs::read_to_string(format!("{home}/Library/Application Support/Steam/config/virtualgamepadinfo.txt")).unwrap_or_default();
+    let text = std::fs::read_to_string(format!(
+        "{home}/Library/Application Support/Steam/config/virtualgamepadinfo.txt"
+    ))
+    .unwrap_or_default();
     Some(if text.contains("type=steam") || text.contains("Steam Controller") {
         "Steam is running with this controller under Steam Input; quit Steam or turn Steam Input off for it, or every input happens twice".into()
     } else {
@@ -291,6 +296,42 @@ fn steam_warning() -> Option<String> {
 
 /// Lines for `padkit check` and an agent-less `padkit status`: this
 /// process's grants (from a terminal, the terminal's), Steam, the controller.
+/// Starts the agent the installer registered.
+pub fn start_agent() {
+    let plist = crate::paths::home().join("Library/LaunchAgents/org.lincke.padkit.plist");
+    if plist.exists() {
+        let service = format!("gui/{}/org.lincke.padkit", unsafe { libc::getuid() });
+        let _ = std::process::Command::new("/bin/launchctl").args(["kickstart", &service]).output();
+    }
+}
+
+/// The sidebar runs up behind the window's buttons, as in the system's apps.
+pub fn dress_window(window: *mut sdl3_sys::everything::SDL_Window) {
+    use sdl3_sys::everything::*;
+    const FULL_SIZE_CONTENT: usize = 1 << 15;
+    unsafe {
+        let w = SDL_GetPointerProperty(
+            SDL_GetWindowProperties(window),
+            SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,
+            std::ptr::null_mut(),
+        );
+        let w = w as *mut AnyObject;
+        if w.is_null() {
+            return;
+        }
+        let mask: usize = msg_send![w, styleMask];
+        let _: () = msg_send![w, setStyleMask: mask | FULL_SIZE_CONTENT];
+        let _: () = msg_send![w, setTitlebarAppearsTransparent: true];
+        let _: () = msg_send![w, setTitleVisibility: 1isize];
+        let name = objc2::ffi::objc_getClass(c"NSAppearance".as_ptr()) as *const AnyObject;
+        let dark = core_foundation::string::CFString::new("NSAppearanceNameDarkAqua");
+        use core_foundation::base::TCFType;
+        let look: *mut AnyObject =
+            msg_send![name, appearanceNamed: dark.as_concrete_TypeRef() as *const AnyObject];
+        let _: () = msg_send![w, setAppearance: look];
+    }
+}
+
 pub fn diagnostics() -> Vec<String> {
     let mut v = vec![permission_summary()];
     v.extend(permission_help().into_iter().map(|h| format!("  {h}")));
@@ -310,11 +351,21 @@ fn argv0(pid: i32) -> Option<String> {
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
     let mut size = 0usize;
     unsafe {
-        if libc::sysctl(mib.as_mut_ptr(), 3, std::ptr::null_mut(), &mut size, std::ptr::null_mut(), 0) != 0 || size <= 4 {
+        if libc::sysctl(mib.as_mut_ptr(), 3, std::ptr::null_mut(), &mut size, std::ptr::null_mut(), 0) != 0
+            || size <= 4
+        {
             return None;
         }
         let mut buf = vec![0u8; size];
-        if libc::sysctl(mib.as_mut_ptr(), 3, buf.as_mut_ptr() as *mut c_void, &mut size, std::ptr::null_mut(), 0) != 0 {
+        if libc::sysctl(
+            mib.as_mut_ptr(),
+            3,
+            buf.as_mut_ptr() as *mut c_void,
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        ) != 0
+        {
             return None;
         }
         let b = &buf[..size];
@@ -387,7 +438,9 @@ impl VPad {
             (s("PrimaryUsagePage"), n(0x01)),
             (s("PrimaryUsage"), n(0x05)),
         ]);
-        let device = unsafe { IOHIDUserDeviceCreateWithProperties(std::ptr::null_mut(), props.as_concrete_TypeRef() as Ref, 0) };
+        let device = unsafe {
+            IOHIDUserDeviceCreateWithProperties(std::ptr::null_mut(), props.as_concrete_TypeRef() as Ref, 0)
+        };
         if device.is_null() {
             return Err("macOS refused to create the virtual pad (are SIP and AMFI off?)".into());
         }
@@ -427,7 +480,10 @@ impl VPad {
         unsafe {
             IOHIDUserDeviceRegisterGetReportBlock(device, RcBlock::as_ptr(&get) as Ref);
             IOHIDUserDeviceRegisterSetReportBlock(device, RcBlock::as_ptr(&set) as Ref);
-            IOHIDUserDeviceSetDispatchQueue(device, dispatch_queue_create(c"padkit.vpad".as_ptr(), std::ptr::null_mut()));
+            IOHIDUserDeviceSetDispatchQueue(
+                device,
+                dispatch_queue_create(c"padkit.vpad".as_ptr(), std::ptr::null_mut()),
+            );
             IOHIDUserDeviceActivate(device);
         }
         let mut p = VPad { device, last, sent_at: Instant::now(), rumble, _blocks: (get, set) };
@@ -446,7 +502,12 @@ impl VPad {
         drop(last);
         self.sent_at = Instant::now();
         unsafe {
-            IOHIDUserDeviceHandleReportWithTimeStamp(self.device, mach_absolute_time(), r.as_ptr(), r.len() as isize);
+            IOHIDUserDeviceHandleReportWithTimeStamp(
+                self.device,
+                mach_absolute_time(),
+                r.as_ptr(),
+                r.len() as isize,
+            );
         }
     }
 }
@@ -489,7 +550,7 @@ impl Mac {
     pub fn new(live: bool) -> Mac {
         let source = unsafe {
             let s = CGEventSourceCreate(1); // HID system state
-            // Keep the real trackpad and keyboard working while we post.
+                                            // Keep the real trackpad and keyboard working while we post.
             if !s.is_null() {
                 CGEventSourceSetLocalEventsSuppressionInterval(s, 0.0);
             }
@@ -498,10 +559,12 @@ impl Mac {
         // A background process gets App Nap'd; the tick loop must not be.
         let activity = live.then(|| unsafe {
             let info: Retained<AnyObject> = msg_send![class!(NSProcessInfo), processInfo];
-            let reason: Retained<AnyObject> = msg_send![class!(NSString), stringWithUTF8String: c"reading the Steam Controller".as_ptr()];
+            let reason: Retained<AnyObject> =
+                msg_send![class!(NSString), stringWithUTF8String: c"reading the Steam Controller".as_ptr()];
             // NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical
             let opts: u64 = (0x00FF_FFFF & !(1u64 << 20)) | 0xFF_0000_0000;
-            let token: Retained<AnyObject> = msg_send![&*info, beginActivityWithOptions: opts, reason: &*reason];
+            let token: Retained<AnyObject> =
+                msg_send![&*info, beginActivityWithOptions: opts, reason: &*reason];
             token
         });
         if live {
@@ -590,7 +653,9 @@ impl Mac {
     /// macOS repeats held keys in the keyboard driver, so posted ones have to
     /// repeat themselves: the last key pressed, at the user's own rate.
     fn repeat_key(&mut self) {
-        let Some((code, at)) = self.repeat else { return };
+        let Some((code, at)) = self.repeat else {
+            return;
+        };
         if Instant::now() < at {
             return;
         }
@@ -651,11 +716,14 @@ impl Mac {
         let mut ids = [0u32; 16];
         let mut count = 0u32;
         unsafe { CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut count) };
-        let rects: Vec<CGRect> = ids[..count as usize].iter().map(|&d| unsafe { CGDisplayBounds(d) }).collect();
+        let rects: Vec<CGRect> =
+            ids[..count as usize].iter().map(|&d| unsafe { CGDisplayBounds(d) }).collect();
         if rects.iter().any(|r| r.contains(p)) {
             return p;
         }
-        let Some(r) = rects.iter().find(|r| r.contains(old)).or(rects.first()) else { return p };
+        let Some(r) = rects.iter().find(|r| r.contains(old)).or(rects.first()) else {
+            return p;
+        };
         CGPoint { x: p.x.clamp(r.x, r.x + r.w - 1.0), y: p.y.clamp(r.y, r.y + r.h - 1.0) }
     }
 
@@ -706,7 +774,8 @@ impl Mac {
         unsafe {
             let list = CGWindowListCopyWindowInfo(1 | 16, 0); // on screen only, no desktop
             if !list.is_null() {
-                let list: CFArray<CFDictionary<CFString, CFType>> = CFArray::wrap_under_create_rule(list as _);
+                let list: CFArray<CFDictionary<CFString, CFType>> =
+                    CFArray::wrap_under_create_rule(list as _);
                 let num = |d: &CFDictionary<CFString, CFType>, k: CFStringRef| {
                     d.find(k).and_then(|v| v.downcast::<CFNumber>()).and_then(|n| n.to_i64())
                 };
@@ -714,7 +783,9 @@ impl Mac {
                     if num(&w, kCGWindowOwnerPID) != Some(pid as i64) || num(&w, kCGWindowLayer) != Some(0) {
                         continue;
                     }
-                    let Some(b) = w.find(kCGWindowBounds) else { continue };
+                    let Some(b) = w.find(kCGWindowBounds) else {
+                        continue;
+                    };
                     let mut r = CGRect::default();
                     if CGRectMakeWithDictionaryRepresentation(b.as_CFTypeRef() as Ref, &mut r)
                         && best.is_none_or(|o| r.w * r.h > o.w * o.h)
@@ -816,8 +887,13 @@ impl Mac {
             System::ShowDesktop => dock("com.apple.showdesktop.awake"),
             System::AppWindows => dock("com.apple.expose.front.awake"),
             _ => {
-                let keys: Vec<Act> =
-                    s.keys(Platform::Mac).into_iter().flatten().filter_map(|k| Key::parse(k, Platform::Mac)).map(Act::Key).collect();
+                let keys: Vec<Act> = s
+                    .keys(Platform::Mac)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|k| Key::parse(k, Platform::Mac))
+                    .map(Act::Key)
+                    .collect();
                 for k in &keys {
                     self.press(*k, true);
                 }
@@ -921,7 +997,8 @@ fn category(url: Option<Retained<AnyObject>>) -> Option<String> {
     let url = url?;
     unsafe {
         let bundle: Option<Retained<AnyObject>> = msg_send![class!(NSBundle), bundleWithURL: &*url];
-        let key: Retained<AnyObject> = msg_send![class!(NSString), stringWithUTF8String: c"LSApplicationCategoryType".as_ptr()];
+        let key: Retained<AnyObject> =
+            msg_send![class!(NSString), stringWithUTF8String: c"LSApplicationCategoryType".as_ptr()];
         nsstring(msg_send![&*bundle?, objectForInfoDictionaryKey: &*key])
     }
 }
@@ -952,7 +1029,8 @@ impl Backend for Mac {
     fn release_everything(&mut self) {
         let keys: Vec<u16> = self.key_count.iter().filter(|(_, n)| **n > 0).map(|(c, _)| *c).collect();
         // Plain keys before modifiers.
-        let (modifiers, plain): (Vec<u16>, Vec<u16>) = keys.into_iter().partition(|c| modifier_flag(*c).is_some());
+        let (modifiers, plain): (Vec<u16>, Vec<u16>) =
+            keys.into_iter().partition(|c| modifier_flag(*c).is_some());
         for c in plain.into_iter().chain(modifiers) {
             self.key_count.insert(c, 0);
             self.post_key(c, false);
@@ -1053,7 +1131,9 @@ impl Backend for Mac {
         }];
         if let Some(w) = &self.wine_pad {
             s.push(match w.connected() {
-                0 => "Wine pad: waiting for a Wine game (scripts/install-wine-pad.sh sets up a wrapper)".into(),
+                0 => {
+                    "Wine pad: waiting for a Wine game (scripts/install-wine-pad.sh sets up a wrapper)".into()
+                }
                 n => format!("Wine pad: connected to {n} Wine session{}", if n == 1 { "" } else { "s" }),
             });
         }
@@ -1093,7 +1173,8 @@ mod tests {
         println!("front: {front:?}");
         println!("warnings: {:?}, {:?}", mac.warnings(), valve_devices());
         let press = |mac: &mut Mac, keys: &[&str]| {
-            let acts: Vec<Act> = keys.iter().map(|k| Act::Key(Key::parse(k, Platform::Mac).unwrap())).collect();
+            let acts: Vec<Act> =
+                keys.iter().map(|k| Act::Key(Key::parse(k, Platform::Mac).unwrap())).collect();
             mac.perform(&acts.iter().map(|a| Output::Down(*a)).collect::<Vec<_>>());
             mac.perform(&acts.iter().rev().map(|a| Output::Up(*a)).collect::<Vec<_>>());
         };

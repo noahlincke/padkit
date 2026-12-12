@@ -63,7 +63,11 @@ impl InputFrame {
     }
 
     fn stick(&self, c: Control) -> (f64, f64) {
-        if c == Control::LeftStick { (self.sticks[0], self.sticks[1]) } else { (self.sticks[2], self.sticks[3]) }
+        if c == Control::LeftStick {
+            (self.sticks[0], self.sticks[1])
+        } else {
+            (self.sticks[2], self.sticks[3])
+        }
     }
 }
 
@@ -83,7 +87,12 @@ pub enum Output {
     /// Pointer placed in the front window: at the point cx, cy (fractions of
     /// its width and height) moved by dx, dy (fractions of its height, so a
     /// circle stays round).
-    Place { cx: f64, cy: f64, dx: f64, dy: f64 },
+    Place {
+        cx: f64,
+        cy: f64,
+        dx: f64,
+        dy: f64,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -113,7 +122,13 @@ struct Walk {
 
 impl Default for Walk {
     fn default() -> Self {
-        Walk { last_place: None, last_press: f64::NEG_INFINITY, press_dir: (0.0, 0.0), press_until: None, paused_until: 0.0 }
+        Walk {
+            last_place: None,
+            last_press: f64::NEG_INFINITY,
+            press_dir: (0.0, 0.0),
+            press_until: None,
+            paused_until: 0.0,
+        }
     }
 }
 
@@ -195,7 +210,12 @@ impl Engine {
 
     /// The map that decides `c`, and how far up the engaged layers it is
     /// (None: the base). `wants` is what counts as deciding.
-    fn decide(&self, engaged: &[Engaged], c: Control, wants: impl Fn(&Map) -> bool) -> Option<(Option<usize>, &Map)> {
+    fn decide(
+        &self,
+        engaged: &[Engaged],
+        c: Control,
+        wants: impl Fn(&Map) -> bool,
+    ) -> Option<(Option<usize>, &Map)> {
         // A button holding a layer is out of reach of what is below it.
         let floor = engaged.iter().position(|e| e.via == c);
         for (i, e) in engaged.iter().enumerate().rev() {
@@ -224,7 +244,8 @@ impl Engine {
         let mut d = f.buttons;
         for c in Control::ALL {
             if let Some(v) = f.amount(*c) {
-                let (point, slack) = if c.is_stick_direction() { (s.stick_press, 0.8) } else { (s.trigger_press, 0.7) };
+                let (point, slack) =
+                    if c.is_stick_direction() { (s.stick_press, 0.8) } else { (s.trigger_press, 0.7) };
                 d.set(*c, v >= if self.digital.has(*c) { point * slack } else { point });
             }
         }
@@ -290,7 +311,9 @@ impl Engine {
             if amount <= 0.0 && !on {
                 continue;
             }
-            let Some((at, map)) = self.claimed(c) else { continue };
+            let Some((at, map)) = self.claimed(c) else {
+                continue;
+            };
             let acts = map.press(c);
             if on && !acts.is_empty() {
                 used.extend(at);
@@ -332,12 +355,17 @@ impl Engine {
 
     fn let_go(&mut self, c: Control, now: f64) {
         self.pending.retain(|p| p.input != c);
-        while let Some(e) = self.engaged.iter().find(|e| e.via == c && self.profile.layers[e.layer].hold.contains(&c)) {
+        while let Some(e) =
+            self.engaged.iter().find(|e| e.via == c && self.profile.layers[e.layer].hold.contains(&c))
+        {
             self.disengage(e.layer);
         }
         if let Some((_, at)) = self.waiting.take_if(|w| w.0 == c) {
             if (now - at) * 1000.0 <= self.profile.settings.tap_ms {
-                let acts = self.decide(&self.engaged, c, |m| m.tap(c).is_some()).and_then(|(_, m)| m.tap(c)).map(|a| a.to_vec());
+                let acts = self
+                    .decide(&self.engaged, c, |m| m.tap(c).is_some())
+                    .and_then(|(_, m)| m.tap(c))
+                    .map(|a| a.to_vec());
                 if let Some(acts) = acts {
                     self.pulses.push((acts, now + TAP_PULSE));
                 }
@@ -434,13 +462,18 @@ impl Engine {
     /// Silences held buttons whose job the layers just changed, and lets
     /// released ones speak again.
     fn silence(&mut self, before: &[Engaged], held: Controls, frame: &InputFrame) {
-        let same = before.len() == self.engaged.len() && before.iter().zip(&self.engaged).all(|(a, b)| a.layer == b.layer);
+        let same = before.len() == self.engaged.len()
+            && before.iter().zip(&self.engaged).all(|(a, b)| a.layer == b.layer);
         if !same {
             for c in held.iter().filter(|c| !c.is_stick_direction()) {
                 if self.engaged.iter().any(|e| e.via == c) {
                     continue;
                 }
-                let job = |engaged: &[Engaged]| self.decide(engaged, c, |m| m.claims(c)).map(|(_, m)| m.press(c).to_vec()).unwrap_or_default();
+                let job = |engaged: &[Engaged]| {
+                    self.decide(engaged, c, |m| m.claims(c))
+                        .map(|(_, m)| m.press(c).to_vec())
+                        .unwrap_or_default()
+                };
                 if job(before) != job(&self.engaged) {
                     self.suppressed.insert(c);
                 }
@@ -456,11 +489,19 @@ impl Engine {
 
     // ── Sticks and pads ─────────────────────────────────────────────────
 
-    fn motion(&self, frame: &InputFrame, steps: [Step; 2], dt: f64, pad: &mut PadState) -> ((f64, f64), (f64, f64)) {
+    fn motion(
+        &self,
+        frame: &InputFrame,
+        steps: [Step; 2],
+        dt: f64,
+        pad: &mut PadState,
+    ) -> ((f64, f64), (f64, f64)) {
         let s = &self.profile.settings;
         let (mut mv, mut scroll) = ((0.0, 0.0), (0.0, 0.0));
         for c in [Control::LeftStick, Control::RightStick, Control::LeftPad, Control::RightPad] {
-            let Some((_, map)) = self.claimed(c) else { continue };
+            let Some((_, map)) = self.claimed(c) else {
+                continue;
+            };
             for m in map.motion(c) {
                 let xbox = match m {
                     Motion::LeftStick => Some(0),
@@ -518,7 +559,13 @@ impl Engine {
     /// else the walking stick points at a fixed distance and holds or taps
     /// its button. A stick that an engaged layer maps is left to the layer.
     /// Nothing is placed while both sticks rest, so a pad keeps the pointer.
-    fn walk(&mut self, r: &ClickToMove, frame: &InputFrame, now: f64, wanted: &mut BTreeSet<Act>) -> Option<Output> {
+    fn walk(
+        &mut self,
+        r: &ClickToMove,
+        frame: &InputFrame,
+        now: f64,
+        wanted: &mut BTreeSet<Act>,
+    ) -> Option<Output> {
         // A key that starts targeting pauses walking; a left click or Esc
         // ends that (the cast was confirmed or dropped).
         let mut new = wanted.difference(&self.held);

@@ -58,7 +58,8 @@ mod channel {
             #[cfg(target_os = "macos")]
             let (level, name, mut v) = (libc::SOL_LOCAL, libc::LOCAL_PEERPID, 0 as libc::pid_t);
             #[cfg(not(target_os = "macos"))]
-            let (level, name, mut v) = (libc::SOL_SOCKET, libc::SO_PEERCRED, std::mem::zeroed::<libc::ucred>());
+            let (level, name, mut v) =
+                (libc::SOL_SOCKET, libc::SO_PEERCRED, std::mem::zeroed::<libc::ucred>());
             let mut len = std::mem::size_of_val(&v) as libc::socklen_t;
             if libc::getsockopt(c.as_raw_fd(), level, name, (&raw mut v).cast(), &mut len) != 0 {
                 return None;
@@ -76,13 +77,15 @@ mod channel {
     use std::fs::File;
     use std::io::Error;
     use std::os::windows::io::{AsRawHandle, FromRawHandle};
-    use windows_sys::Win32::Foundation::{GetLastError, LocalFree, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{
+        GetLastError, LocalFree, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, INVALID_HANDLE_VALUE,
+    };
     use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
     use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
     use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
     use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-        PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+        ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE,
+        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
     };
 
     pub type Conn = File;
@@ -101,7 +104,13 @@ mod channel {
     fn instance(first: bool) -> std::io::Result<File> {
         unsafe {
             let mut sd = std::ptr::null_mut();
-            if ConvertStringSecurityDescriptorToSecurityDescriptorW(wide("D:P(A;;GA;;;OW)(A;;GA;;;SY)").as_ptr(), 1, &mut sd, std::ptr::null_mut()) == 0 {
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                wide("D:P(A;;GA;;;OW)(A;;GA;;;SY)").as_ptr(),
+                1,
+                &mut sd,
+                std::ptr::null_mut(),
+            ) == 0
+            {
                 return Err(Error::last_os_error());
             }
             let sa = SECURITY_ATTRIBUTES {
@@ -111,10 +120,23 @@ mod channel {
             };
             let open = PIPE_ACCESS_DUPLEX | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 };
             let mode = PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
-            let h = CreateNamedPipeW(wide(&name()).as_ptr(), open, mode, PIPE_UNLIMITED_INSTANCES, 1 << 16, 1 << 16, 0, &sa);
+            let h = CreateNamedPipeW(
+                wide(&name()).as_ptr(),
+                open,
+                mode,
+                PIPE_UNLIMITED_INSTANCES,
+                1 << 16,
+                1 << 16,
+                0,
+                &sa,
+            );
             let err = Error::last_os_error();
             LocalFree(sd as _);
-            if h == INVALID_HANDLE_VALUE { Err(err) } else { Ok(File::from_raw_handle(h as _)) }
+            if h == INVALID_HANDLE_VALUE {
+                Err(err)
+            } else {
+                Ok(File::from_raw_handle(h as _))
+            }
         }
     }
 
@@ -126,7 +148,10 @@ mod channel {
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 continue;
             };
-            let ok = unsafe { ConnectNamedPipe(pipe.as_raw_handle() as _, std::ptr::null_mut()) != 0 || GetLastError() == ERROR_PIPE_CONNECTED };
+            let ok = unsafe {
+                ConnectNamedPipe(pipe.as_raw_handle() as _, std::ptr::null_mut()) != 0
+                    || GetLastError() == ERROR_PIPE_CONNECTED
+            };
             // The next one exists before this one is handed out, so a client never finds none.
             next = instance(false).ok();
             if ok {
@@ -138,7 +163,9 @@ mod channel {
     pub fn connect() -> std::io::Result<Conn> {
         for _ in 0..50 {
             match std::fs::OpenOptions::new().read(true).write(true).open(name()) {
-                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {
+                    std::thread::sleep(std::time::Duration::from_millis(20))
+                }
                 r => return r,
             }
         }
@@ -231,5 +258,9 @@ pub fn send(line: &str) -> Result<(), String> {
 
 /// A pipe whose other end closed is an error on Windows; it is just the end.
 fn ended(e: std::io::Error) -> std::io::Result<usize> {
-    if e.kind() == std::io::ErrorKind::BrokenPipe { Ok(0) } else { Err(e) }
+    if e.kind() == std::io::ErrorKind::BrokenPipe {
+        Ok(0)
+    } else {
+        Err(e)
+    }
 }

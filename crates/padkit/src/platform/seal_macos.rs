@@ -4,8 +4,8 @@
 //! can ask the kernel about it from outside (`padkit verify`,
 //! scripts/prove-offline.sh). PRIVACY.md says what this does not cover.
 
-use std::ffi::{c_char, c_int, CStr, CString};
 use crate::paths::home;
+use std::ffi::{c_char, c_int, CStr, CString};
 use std::path::Path;
 
 extern "C" {
@@ -25,13 +25,27 @@ const FILTER_GLOBAL_NAME: c_int = 2;
 /// including services a later macOS adds. CONTRIBUTING.md says how to see
 /// what is refused if a macOS update breaks something.
 const AGENT_SERVICES: &[&str] = &[
-    "com.apple.windowserver.active",              // keys, mouse, displays, windows
-    "com.apple.tccd",                             // whether it has its permissions
+    "com.apple.windowserver.active", // keys, mouse, displays, windows
+    "com.apple.tccd",                // whether it has its permissions
     "com.apple.tccd.system",
-    "com.apple.coreservices.launchservicesd",     // the app in front
-    "com.apple.dock.server",                      // Mission Control, Show Desktop
-    "com.apple.iohideventsystem",                 // controllers
-    "com.apple.PowerManagement.control",          // staying awake while in use
+    "com.apple.coreservices.launchservicesd", // the app in front
+    "com.apple.dock.server",                  // Mission Control, Show Desktop
+    "com.apple.iohideventsystem",             // controllers
+    "com.apple.PowerManagement.control",      // staying awake while in use
+];
+
+/// The same for the app, which only draws a window and edits a file.
+const APP_SERVICES: &[&str] = &[
+    "com.apple.windowserver.active",          // its window
+    "com.apple.coreservices.launchservicesd", // being an app at all
+    "com.apple.dock.server",
+    "com.apple.CARenderServer", // drawing
+    "com.apple.MTLCompilerService",
+    "com.apple.tsm.uiserver",               // typing
+    "com.apple.inputmethodkit.launchagent", // typing other scripts
+    "com.apple.inputmethodkit.launcher",
+    "com.apple.inputmethodkit.getxpcendpoint",
+    "com.apple.window_proxies",
 ];
 
 /// Which process is being sealed: the agent, which has the permissions and
@@ -66,14 +80,25 @@ fn quoted(p: &Path) -> String {
 /// layout, the log).
 fn rules(role: Role, read: &[&Path], write: &[&Path]) -> String {
     let support = home().join("Library/Application Support/padkit");
-    let sockets: String =
-        ["padkit.sock", "wine-pad.sock"].iter().map(|s| format!(" (literal {})", quoted(&support.join(s)))).collect();
-    let _ = role;
-    let services: String = AGENT_SERVICES.iter().map(|s| format!(" (global-name \"{s}\")")).collect();
+    let sockets: String = ["padkit.sock", "wine-pad.sock"]
+        .iter()
+        .map(|s| format!(" (literal {})", quoted(&support.join(s))))
+        .collect();
+    let services = if role == Role::Agent { AGENT_SERVICES } else { APP_SERVICES };
+    let services: String = services.iter().map(|s| format!(" (global-name \"{s}\")")).collect();
+    // The app saves the layout, by renaming a new file into its place, and
+    // lists games. A layout kept elsewhere through a link counts as both places.
+    let (mut edits, mut games) = (String::new(), String::new());
+    if role == Role::App {
+        let folders = read.iter().flat_map(|p| [p.canonicalize().ok(), Some(p.to_path_buf())]).flatten();
+        edits = folders.filter_map(|p| Some(format!(" (subpath {})", quoted(p.parent()?)))).collect();
+        games = crate::games::folders().iter().map(|p| format!(" (subpath {})", quoted(p))).collect();
+    }
     let literals = |v: &[&Path]| v.iter().map(|p| format!(" (literal {})", quoted(p))).collect::<String>();
     // The program's own folder: padkit.app, or target/ in development.
     let exe = std::env::current_exe().unwrap_or_default();
-    let bundle = exe.ancestors().find(|a| a.extension().is_some_and(|e| e == "app")).or(exe.parent()).unwrap_or(&exe);
+    let bundle =
+        exe.ancestors().find(|a| a.extension().is_some_and(|e| e == "app")).or(exe.parent()).unwrap_or(&exe);
     let steam = home().join("Library/Application Support/Steam/config/virtualgamepadinfo.txt");
     format!(
         "(version 1)
@@ -87,9 +112,9 @@ fn rules(role: Role, read: &[&Path], write: &[&Path]) -> String {
 (allow mach-lookup{services})
 (deny signal (target others))
 (deny file-write*)
-(allow file-write* (subpath {support}){write} (literal \"/dev/null\"))
+(allow file-write* (subpath {support}){edits}{write} (literal \"/dev/null\"))
 (deny file-read-data (subpath {home}))
-(allow file-read-data (subpath {config}) (subpath {support}) (subpath {bundle}) (literal {steam}){read}{write})
+(allow file-read-data (subpath {config}) (subpath {support}) (subpath {bundle}) (literal {steam}){read}{write}{edits}{games})
 ",
         support = quoted(&support),
         home = quoted(&home()),
@@ -111,7 +136,11 @@ pub fn seal(role: Role, read: &[&Path], write: &[&Path]) -> Result<(), String> {
         if sandbox_init(profile.as_ptr(), 0, &mut err) == 0 {
             return Ok(());
         }
-        let why = if err.is_null() { "unknown error".into() } else { CStr::from_ptr(err).to_string_lossy().into_owned() };
+        let why = if err.is_null() {
+            "unknown error".into()
+        } else {
+            CStr::from_ptr(err).to_string_lossy().into_owned()
+        };
         if !err.is_null() {
             sandbox_free_error(err);
         }
@@ -125,7 +154,9 @@ fn denied(pid: i32, operation: &CStr, filter: Option<(c_int, &str)>) -> bool {
         match filter {
             None => sandbox_check(pid, operation.as_ptr(), FILTER_NONE) == 1,
             Some((kind, value)) => {
-                let Ok(v) = CString::new(value) else { return false };
+                let Ok(v) = CString::new(value) else {
+                    return false;
+                };
                 sandbox_check(pid, operation.as_ptr(), kind, v.as_ptr()) == 1
             }
         }
@@ -138,8 +169,14 @@ pub fn facts(pid: i32) -> Vec<(&'static str, bool)> {
     vec![
         ("connect to the network", denied(pid, c"network-outbound", None)),
         ("accept network connections", denied(pid, c"network-inbound", None)),
-        ("use the system's download service", denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, "com.apple.nsurlsessiond")))),
-        ("look up internet names", denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, "com.apple.dnssd.service")))),
+        (
+            "use the system's download service",
+            denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, "com.apple.nsurlsessiond"))),
+        ),
+        (
+            "look up internet names",
+            denied(pid, c"mach-lookup", Some((FILTER_GLOBAL_NAME, "com.apple.dnssd.service"))),
+        ),
         ("start another program", denied(pid, c"process-fork", None)),
         ("open links or apps", denied(pid, c"lsopen", None)),
         ("read your Documents", denied(pid, c"file-read-data", Some((FILTER_PATH, &documents)))),
@@ -161,7 +198,13 @@ mod tests {
     #[test]
     fn the_kernel_refuses_everything_listed() {
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "platform::seal::tests::sealed_child", "--ignored", "--nocapture", "--test-threads=1"])
+            .args([
+                "--exact",
+                "platform::seal::tests::sealed_child",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);

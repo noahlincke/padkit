@@ -65,8 +65,15 @@ impl AppInfo {
 
     /// A good guess, for "any game".
     pub fn is_game(&self) -> bool {
-        const STORES: [&str; 7] =
-            ["/epic games/", "/gog galaxy/games/", "/gog games/", "/xboxgames/", "/riot games/", "/ea games/", "/heroic/"];
+        const STORES: [&str; 7] = [
+            "/epic games/",
+            "/gog galaxy/games/",
+            "/gog games/",
+            "/xboxgames/",
+            "/riot games/",
+            "/ea games/",
+            "/heroic/",
+        ];
         self.steam_folder().is_some()
             || self.category.as_ref().is_some_and(|c| c.contains("games"))
             // Wine and Proton: on anything but Windows, a Windows program is a game.
@@ -106,7 +113,8 @@ fn entry_matches(entry: &str, app: &AppInfo) -> u8 {
     }
     if entry.starts_with('/') {
         let e = entry.trim_end_matches('/');
-        return 2 * app.paths().any(|p| p == e || p.strip_prefix(e).is_some_and(|r| r.starts_with('/'))) as u8;
+        return 2 * app.paths().any(|p| p == e || p.strip_prefix(e).is_some_and(|r| r.starts_with('/')))
+            as u8;
     }
     if entry.to_lowercase().ends_with(".exe") {
         return same_exe(entry);
@@ -118,7 +126,9 @@ fn entry_matches(entry: &str, app: &AppInfo) -> u8 {
 /// file names in every profile, since games share exe names (PoE 1 and 2 are
 /// both PathOfExileSteam.exe).
 pub fn named<'a>(app: &AppInfo, layout: &'a Layout) -> Option<&'a Profile> {
-    [2, 1].iter().find_map(|rank| layout.profiles.iter().find(|p| p.apps.iter().any(|e| entry_matches(e, app) == *rank)))
+    [2, 1].iter().find_map(|rank| {
+        layout.profiles.iter().find(|p| p.apps.iter().any(|e| entry_matches(e, app) == *rank))
+    })
 }
 
 /// The library's entry for this app.
@@ -133,7 +143,12 @@ pub fn known_game(app: &AppInfo) -> Option<&'static Game> {
                 || app.bundle_id.as_ref().is_some_and(|b| g.mac.iter().any(|x| x.eq_ignore_ascii_case(b)))
         })
         // An exe name only outside Steam, where the folder already decides.
-        .or_else(|| games.iter().find(|g| folder.is_none() && exe.as_ref().is_some_and(|e| g.exe.iter().any(|x| x.eq_ignore_ascii_case(e)))))
+        .or_else(|| {
+            games.iter().find(|g| {
+                folder.is_none()
+                    && exe.as_ref().is_some_and(|e| g.exe.iter().any(|x| x.eq_ignore_ascii_case(e)))
+            })
+        })
 }
 
 /// The profile for the app in front: one that names it, then the library's
@@ -175,7 +190,10 @@ mod tests {
             assert_eq!(exe(p).steam_folder().as_deref(), Some("Path of Exile 2"), "{p}");
             assert_eq!(entry_matches("steam:path of exile 2", &exe(p)), 2);
         }
-        let native = AppInfo { executable_path: Some("/home/me/.steam/steam/steamapps/common/Hades/hades".into()), ..Default::default() };
+        let native = AppInfo {
+            executable_path: Some("/home/me/.steam/steam/steamapps/common/Hades/hades".into()),
+            ..Default::default()
+        };
         assert_eq!(native.portable_name().as_deref(), Some("steam:Hades"));
         assert!(native.is_game());
         assert_eq!(exe(r"C:\steamapps\common").steam_folder(), None);
@@ -188,7 +206,11 @@ mod tests {
         assert_eq!(entry_matches(r"D:\Other\Wow.exe", &wow), 1);
         assert_eq!(entry_matches("wow.exe", &wow), 1);
         assert_eq!(entry_matches("Wow", &wow), 0);
-        let app = AppInfo { bundle_id: Some("com.a.B".into()), bundle_path: Some("/Applications/B.app".into()), ..Default::default() };
+        let app = AppInfo {
+            bundle_id: Some("com.a.B".into()),
+            bundle_path: Some("/Applications/B.app".into()),
+            ..Default::default()
+        };
         assert_eq!(entry_matches("com.a.b", &app), 2);
         assert_eq!(entry_matches("/Applications/B.app/", &app), 2);
         assert_eq!(entry_matches("/Applications", &app), 2);
@@ -198,7 +220,8 @@ mod tests {
     #[test]
     fn games_are_recognised() {
         assert!(exe(r"C:\Program Files\Epic Games\Hades\Hades.exe").is_game());
-        let store = AppInfo { category: Some("public.app-category.role-playing-games".into()), ..Default::default() };
+        let store =
+            AppInfo { category: Some("public.app-category.role-playing-games".into()), ..Default::default() };
         assert!(store.is_game());
         let browser = AppInfo { executable_path: Some("/usr/bin/firefox".into()), ..Default::default() };
         assert!(!browser.is_game());

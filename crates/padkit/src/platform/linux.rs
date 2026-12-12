@@ -104,16 +104,41 @@ struct Device(File);
 type Abs = (u16, i32, i32);
 
 impl Device {
-    fn create(name: &str, id: (u16, u16), bits: &[(u64, u16)], abs: &[Abs], effects: u32) -> std::io::Result<Device> {
-        let f = OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open("/dev/uinput")?;
+    fn create(
+        name: &str,
+        id: (u16, u16),
+        bits: &[(u64, u16)],
+        abs: &[Abs],
+        effects: u32,
+    ) -> std::io::Result<Device> {
+        let f =
+            OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open("/dev/uinput")?;
         let d = Device(f);
         for (request, bit) in bits {
             d.ioctl(*request, *bit as libc::c_ulong)?;
         }
         for (code, min, max) in abs {
-            d.ioctl_ptr(UI_ABS_SETUP, &mut AbsSetup { code: *code, value: 0, min: *min, max: *max, fuzz: 0, flat: 0, resolution: 0 })?;
+            d.ioctl_ptr(
+                UI_ABS_SETUP,
+                &mut AbsSetup {
+                    code: *code,
+                    value: 0,
+                    min: *min,
+                    max: *max,
+                    fuzz: 0,
+                    flat: 0,
+                    resolution: 0,
+                },
+            )?;
         }
-        let mut s = Setup { bus: 3, vendor: id.0, product: id.1, version: 0x110, name: [0; 80], ff_effects_max: effects };
+        let mut s = Setup {
+            bus: 3,
+            vendor: id.0,
+            product: id.1,
+            version: 0x110,
+            name: [0; 80],
+            ff_effects_max: effects,
+        };
         s.name[..name.len()].copy_from_slice(name.as_bytes());
         d.ioctl_ptr(UI_DEV_SETUP, &mut s)?;
         d.ioctl(UI_DEV_CREATE, 0)?;
@@ -122,7 +147,11 @@ impl Device {
 
     fn ioctl(&self, request: u64, arg: libc::c_ulong) -> std::io::Result<()> {
         let r = unsafe { libc::ioctl(self.0.as_raw_fd(), request as _, arg) };
-        if r < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+        if r < 0 {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 
     fn ioctl_ptr<T>(&self, request: u64, arg: &mut T) -> std::io::Result<()> {
@@ -163,14 +192,29 @@ fn mouse_code(m: MouseButton) -> u16 {
 }
 
 const PAD_BUTTONS: [(PadButton, u16); 12] = [
-    (PadButton::A, 0x130), (PadButton::B, 0x131), (PadButton::X, 0x133), (PadButton::Y, 0x134), (PadButton::LB, 0x136),
-    (PadButton::RB, 0x137), (PadButton::View, 0x13A), (PadButton::Menu, 0x13B), (PadButton::Guide, 0x13C),
-    (PadButton::LS, 0x13D), (PadButton::RS, 0x13E), (PadButton::Share, 0xA7),
+    (PadButton::A, 0x130),
+    (PadButton::B, 0x131),
+    (PadButton::X, 0x133),
+    (PadButton::Y, 0x134),
+    (PadButton::LB, 0x136),
+    (PadButton::RB, 0x137),
+    (PadButton::View, 0x13A),
+    (PadButton::Menu, 0x13B),
+    (PadButton::Guide, 0x13C),
+    (PadButton::LS, 0x13D),
+    (PadButton::RS, 0x13E),
+    (PadButton::Share, 0xA7),
 ];
 /// X Y Z RX RY RZ HAT0X HAT0Y, as the kernel's xpad driver has them.
 const PAD_AXES: [Abs; 8] = [
-    (0, -32768, 32767), (1, -32768, 32767), (2, 0, 255), (3, -32768, 32767), (4, -32768, 32767), (5, 0, 255),
-    (0x10, -1, 1), (0x11, -1, 1),
+    (0, -32768, 32767),
+    (1, -32768, 32767),
+    (2, 0, 255),
+    (3, -32768, 32767),
+    (4, -32768, 32767),
+    (5, 0, 255),
+    (0x10, -1, 1),
+    (0x11, -1, 1),
 ];
 
 /// The pad's whole state as events.
@@ -179,8 +223,14 @@ fn pad_events(s: &PadState) -> Vec<(u16, u16, i32)> {
     let trigger = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as i32;
     let hat = |minus, plus| s.has(plus) as i32 - s.has(minus) as i32;
     let axes = [
-        stick(s.sticks[0]), stick(s.sticks[1]), trigger(s.triggers[0]), stick(s.sticks[2]), stick(s.sticks[3]),
-        trigger(s.triggers[1]), hat(PadButton::DLeft, PadButton::DRight), hat(PadButton::DUp, PadButton::DDown),
+        stick(s.sticks[0]),
+        stick(s.sticks[1]),
+        trigger(s.triggers[0]),
+        stick(s.sticks[2]),
+        stick(s.sticks[3]),
+        trigger(s.triggers[1]),
+        hat(PadButton::DLeft, PadButton::DRight),
+        hat(PadButton::DUp, PadButton::DDown),
     ];
     let buttons = PAD_BUTTONS.iter().map(|(b, code)| (EV_KEY, *code, s.has(*b) as i32));
     buttons.chain(PAD_AXES.iter().zip(axes).map(|(a, v)| (EV_ABS, a.0, v))).collect()
@@ -195,9 +245,18 @@ struct Pad {
 
 impl Pad {
     fn create() -> std::io::Result<Pad> {
-        let mut bits = vec![(UI_SET_EVBIT, EV_KEY), (UI_SET_EVBIT, EV_ABS), (UI_SET_EVBIT, EV_FF), (UI_SET_FFBIT, FF_RUMBLE)];
+        let mut bits = vec![
+            (UI_SET_EVBIT, EV_KEY),
+            (UI_SET_EVBIT, EV_ABS),
+            (UI_SET_EVBIT, EV_FF),
+            (UI_SET_FFBIT, FF_RUMBLE),
+        ];
         bits.extend(PAD_BUTTONS.iter().map(|(_, code)| (UI_SET_KEYBIT, *code)));
-        Ok(Pad { device: Device::create("Microsoft X-Box 360 pad", OWN_PAD, &bits, &PAD_AXES, 16)?, last: None, effects: Default::default() })
+        Ok(Pad {
+            device: Device::create("Microsoft X-Box 360 pad", OWN_PAD, &bits, &PAD_AXES, 16)?,
+            last: None,
+            effects: Default::default(),
+        })
     }
 
     /// Answers the games' uploads and returns the last rumble they played.
@@ -259,7 +318,10 @@ impl X11 {
         // The server knows the real process; _NET_WM_PID is what the app says
         // of itself, which is wrong inside a container.
         let has_res = c.extension_information(x11rb::protocol::res::X11_EXTENSION_NAME).ok()?.is_some()
-            && c.res_query_version(1, 2).ok()?.reply().is_ok_and(|v| v.server_major > 1 || v.server_minor >= 2);
+            && c.res_query_version(1, 2)
+                .ok()?
+                .reply()
+                .is_ok_and(|v| v.server_major > 1 || v.server_minor >= 2);
         Some(X11 { c, root, active, pid, has_res })
     }
 
@@ -287,7 +349,16 @@ impl X11 {
         let g = self.c.get_geometry(w).ok()?.reply().ok()?;
         let at = self.c.translate_coordinates(w, self.root, 0, 0).ok()?.reply().ok()?;
         let s = self.c.get_geometry(self.root).ok()?.reply().ok()?;
-        Some(([at.dst_x, at.dst_y].map(f64::from).into_iter().chain([g.width, g.height].map(f64::from)).collect::<Vec<_>>().try_into().ok()?, (s.width.into(), s.height.into())))
+        Some((
+            [at.dst_x, at.dst_y]
+                .map(f64::from)
+                .into_iter()
+                .chain([g.width, g.height].map(f64::from))
+                .collect::<Vec<_>>()
+                .try_into()
+                .ok()?,
+            (s.width.into(), s.height.into()),
+        ))
     }
 }
 
@@ -299,7 +370,10 @@ impl X11 {
 fn app_of(pid: u32) -> Option<AppInfo> {
     let args = |pid: u32| -> Vec<String> {
         let b = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        b.split(|c| *c == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
+        b.split(|c| *c == 0)
+            .filter(|a| !a.is_empty())
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect()
     };
     let parent = |pid: u32| -> Option<u32> {
         // "pid (name) state ppid": the name may hold anything, so from the last ")".
@@ -311,8 +385,14 @@ fn app_of(pid: u32) -> Option<AppInfo> {
     let mut app = describe_command(&own, name);
     let mut up = parent(pid);
     for _ in 0..12 {
-        let Some(p) = up.filter(|_| app.steam_folder().is_none()) else { break };
-        if let Some(game) = args(p).iter().skip_while(|a| !a.starts_with("SteamLaunch")).find(|a| a.contains("/steamapps/common/") && !is_tool(a)) {
+        let Some(p) = up.filter(|_| app.steam_folder().is_none()) else {
+            break;
+        };
+        if let Some(game) = args(p)
+            .iter()
+            .skip_while(|a| !a.starts_with("SteamLaunch"))
+            .find(|a| a.contains("/steamapps/common/") && !is_tool(a))
+        {
             app.executable_path = Some(game.clone());
         }
         up = parent(p);
@@ -322,12 +402,16 @@ fn app_of(pid: u32) -> Option<AppInfo> {
 
 /// Proton and the runtimes live among the games.
 fn is_tool(path: &str) -> bool {
-    path.split("/steamapps/common/").nth(1).is_some_and(|p| p.starts_with("Proton") || p.starts_with("SteamLinuxRuntime"))
+    path.split("/steamapps/common/")
+        .nth(1)
+        .is_some_and(|p| p.starts_with("Proton") || p.starts_with("SteamLinuxRuntime"))
 }
 
 fn describe_command(args: &[String], name: Option<String>) -> AppInfo {
     let mut app = AppInfo { name, ..Default::default() };
-    let Some(first) = args.first() else { return app };
+    let Some(first) = args.first() else {
+        return app;
+    };
     let b = first.as_bytes();
     if b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
         app.windows_path = Some(first.clone());
@@ -403,7 +487,8 @@ impl Linux {
         self.mouse = Some(Device::create("padkit mouse", own(2), &mouse, &[], 0)?);
         let mut tablet = vec![(UI_SET_EVBIT, EV_KEY), (UI_SET_EVBIT, EV_ABS)];
         tablet.extend(&buttons);
-        self.tablet = Some(Device::create("padkit pointer", own(3), &tablet, &[(0, 0, 65535), (1, 0, 65535)], 0)?);
+        self.tablet =
+            Some(Device::create("padkit pointer", own(3), &tablet, &[(0, 0, 65535), (1, 0, 65535)], 0)?);
         Ok(())
     }
 
@@ -413,7 +498,9 @@ impl Linux {
             Act::Mouse(m) => (&mut self.mouse, Some(mouse_code(m))),
             _ => return,
         };
-        let (Some(d), Some(code)) = (device, code) else { return };
+        let (Some(d), Some(code)) = (device, code) else {
+            return;
+        };
         d.send(&[(EV_KEY, code, down as i32)]);
         if down {
             self.held.insert(a);
@@ -428,8 +515,11 @@ impl Linux {
             let ([left, top, w, h], screen) = x.geometry(x.active_window()?)?;
             Some((window_point([left, top, w, h], cx, cy, dx, dy), screen))
         };
-        let Some(((x, y), (sw, sh))) = at() else { return };
-        let scale = |v: f64, size: f64| (v / (size - 1.0).max(1.0) * 65535.0).round().clamp(0.0, 65535.0) as i32;
+        let Some(((x, y), (sw, sh))) = at() else {
+            return;
+        };
+        let scale =
+            |v: f64, size: f64| (v / (size - 1.0).max(1.0) * 65535.0).round().clamp(0.0, 65535.0) as i32;
         if let Some(t) = self.tablet.as_mut() {
             t.send(&[(EV_ABS, 0, scale(x, sw)), (EV_ABS, 1, scale(y, sh))]);
         }
@@ -455,7 +545,8 @@ impl Backend for Linux {
                 Output::Up(a) => self.press(*a, false),
                 Output::System(s) => {
                     let keys = s.keys(Platform::Linux).into_iter().flatten();
-                    let keys: Vec<u16> = keys.filter_map(|k| Key::parse(k, Platform::Linux)?.linux()).collect();
+                    let keys: Vec<u16> =
+                        keys.filter_map(|k| Key::parse(k, Platform::Linux)?.linux()).collect();
                     if let Some(d) = self.keyboard.as_mut() {
                         keys.iter().for_each(|k| d.send(&[(EV_KEY, *k, 1)]));
                         keys.iter().rev().for_each(|k| d.send(&[(EV_KEY, *k, 0)]));
@@ -476,7 +567,9 @@ impl Backend for Linux {
                     let v = dy * WHEEL_PER_PIXEL + self.wheel_rest.1;
                     self.wheel_rest = (h.fract(), v.fract());
                     let mut events = vec![];
-                    for (code, notch_code, step, notch) in [(12, 6, h as i32, &mut self.notch.0), (11, 8, v as i32, &mut self.notch.1)] {
+                    for (code, notch_code, step, notch) in
+                        [(12, 6, h as i32, &mut self.notch.0), (11, 8, v as i32, &mut self.notch.1)]
+                    {
                         if step != 0 {
                             events.push((EV_REL, code, step));
                             *notch += step;
@@ -520,7 +613,9 @@ impl Backend for Linux {
     }
 
     fn pad(&mut self, state: &PadState) {
-        let Some(p) = self.pad.as_mut().filter(|p| p.last != Some(*state)) else { return };
+        let Some(p) = self.pad.as_mut().filter(|p| p.last != Some(*state)) else {
+            return;
+        };
         p.device.send(&pad_events(state));
         p.last = Some(*state);
     }
@@ -534,7 +629,11 @@ impl Backend for Linux {
     }
 
     fn needs(&self) -> Vec<String> {
-        if self.live && self.keyboard.is_none() { vec![UINPUT_NEED.into()] } else { vec![] }
+        if self.live && self.keyboard.is_none() {
+            vec![UINPUT_NEED.into()]
+        } else {
+            vec![]
+        }
     }
 
     fn status(&self) -> Vec<String> {
@@ -562,11 +661,17 @@ mod tests {
 
     #[test]
     fn names_a_program_by_its_command() {
-        let proton = describe_command(&args(&[r"Z:\home\me\.steam\steamapps\common\Path of Exile 2\PathOfExileSteam.exe"]), None);
+        let proton = describe_command(
+            &args(&[r"Z:\home\me\.steam\steamapps\common\Path of Exile 2\PathOfExileSteam.exe"]),
+            None,
+        );
         assert_eq!(proton.portable_name().as_deref(), Some("steam:Path of Exile 2"));
         assert!(proton.is_game());
         let native = describe_command(&args(&["/usr/lib/firefox/firefox"]), Some("firefox".into()));
-        assert_eq!((native.portable_name().as_deref(), native.is_game()), (Some("/usr/lib/firefox/firefox"), false));
+        assert_eq!(
+            (native.portable_name().as_deref(), native.is_game()),
+            (Some("/usr/lib/firefox/firefox"), false)
+        );
         assert!(is_tool("/home/me/.steam/steamapps/common/Proton 9.0/proton"));
         assert!(!is_tool("/home/me/.steam/steamapps/common/Portal 2/hl2.sh"));
     }
@@ -586,10 +691,22 @@ mod tests {
     /// One of the system's input devices, opened the way a game opens it.
     fn open(name: &str) -> Device {
         let dirs = std::fs::read_dir("/sys/class/input").unwrap().flatten();
-        let is = |d: &std::fs::DirEntry| std::fs::read_to_string(d.path().join("device/name")).is_ok_and(|n| n.trim() == name);
-        let dir = dirs.filter(|d| d.file_name().to_string_lossy().starts_with("event")).find(is).unwrap_or_else(|| panic!("no {name}"));
+        let is = |d: &std::fs::DirEntry| {
+            std::fs::read_to_string(d.path().join("device/name")).is_ok_and(|n| n.trim() == name)
+        };
+        let dir = dirs
+            .filter(|d| d.file_name().to_string_lossy().starts_with("event"))
+            .find(is)
+            .unwrap_or_else(|| panic!("no {name}"));
         let path = std::path::Path::new("/dev/input").join(dir.file_name());
-        Device(OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
+        Device(
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
     }
 
     fn read(d: &mut Device) -> Vec<(u16, u16, i32)> {
@@ -602,14 +719,17 @@ mod tests {
     #[test]
     #[ignore = "needs a running agent; scripts/test-linux-agent.sh runs it"]
     fn a_controller_works_the_running_agent() {
-        let bits: Vec<_> =
-            [(UI_SET_EVBIT, EV_KEY), (UI_SET_EVBIT, EV_ABS)].into_iter().chain(PAD_BUTTONS.iter().map(|(_, c)| (UI_SET_KEYBIT, *c))).collect();
+        let bits: Vec<_> = [(UI_SET_EVBIT, EV_KEY), (UI_SET_EVBIT, EV_ABS)]
+            .into_iter()
+            .chain(PAD_BUTTONS.iter().map(|(_, c)| (UI_SET_KEYBIT, *c)))
+            .collect();
         // A real Xbox 360 pad's id, which the agent must not take for its own.
         let mut hardware = Device::create("Wired test pad", (0x045E, 0x028E), &bits, &PAD_AXES, 0).unwrap();
         std::thread::sleep(std::time::Duration::from_secs(2));
         let status = crate::control::ask("status").unwrap();
         assert!(status.contains("045e:028e"), "{status}");
-        let (mut keyboard, mut mouse, mut pad) = (open("padkit keyboard"), open("padkit mouse"), open("Microsoft X-Box 360 pad"));
+        let (mut keyboard, mut mouse, mut pad) =
+            (open("padkit keyboard"), open("padkit mouse"), open("Microsoft X-Box 360 pad"));
         hardware.send(&[(EV_KEY, 0x130, 1)]);
         assert_eq!(read(&mut keyboard), [(EV_KEY, 29, 1), (EV_KEY, 46, 1)], "A is Ctrl+C");
         hardware.send(&[(EV_KEY, 0x130, 0)]);
@@ -618,7 +738,10 @@ mod tests {
         assert_eq!(read(&mut pad), [(EV_KEY, 0x131, 1)], "B is the virtual pad's B");
         hardware.send(&[(EV_KEY, 0x131, 0), (EV_ABS, 0, 32767)]);
         let moves = read(&mut mouse);
-        assert!(moves.len() > 5 && moves.iter().all(|m| m.0 == EV_REL && m.1 == 0 && m.2 > 0), "the stick moves the pointer: {moves:?}");
+        assert!(
+            moves.len() > 5 && moves.iter().all(|m| m.0 == EV_REL && m.1 == 0 && m.2 > 0),
+            "the stick moves the pointer: {moves:?}"
+        );
         drop(hardware);
         std::thread::sleep(std::time::Duration::from_millis(500));
         let _ = read(&mut mouse);
@@ -636,7 +759,20 @@ mod tests {
             return;
         };
         let w = x.c.generate_id().unwrap();
-        x.c.create_window(0, w, x.root, 10, 20, 300, 200, 0, WindowClass::INPUT_OUTPUT, 0, &Default::default()).unwrap();
+        x.c.create_window(
+            0,
+            w,
+            x.root,
+            10,
+            20,
+            300,
+            200,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            0,
+            &Default::default(),
+        )
+        .unwrap();
         x.c.change_property32(PropMode::REPLACE, x.root, x.active, AtomEnum::WINDOW, &[w]).unwrap();
         x.c.sync().unwrap();
         let seen = X11::connect().unwrap();
@@ -662,14 +798,18 @@ mod tests {
         l.set_pad_enabled(true);
         assert!(l.needs().is_empty() && l.pad.is_some(), "{:?}", l.pad_error);
         std::thread::sleep(std::time::Duration::from_millis(500));
-        let (mut keyboard, mut mouse, mut pad) = (open("padkit keyboard"), open("padkit mouse"), open("Microsoft X-Box 360 pad"));
+        let (mut keyboard, mut mouse, mut pad) =
+            (open("padkit keyboard"), open("padkit mouse"), open("Microsoft X-Box 360 pad"));
         let a = padkit_core::action::parse_chord("Ctrl+C", Platform::Linux).unwrap();
         l.perform(&[Output::Down(a[0]), Output::Down(a[1])]);
         assert_eq!(read(&mut keyboard), [(EV_KEY, 29, 1), (EV_KEY, 46, 1)]);
         l.release_everything();
         assert_eq!(read(&mut keyboard), [(EV_KEY, 46, 0), (EV_KEY, 29, 0)], "modifiers go last");
         l.perform(&[Output::Move(3.4, -2.0), Output::Move(0.7, 0.0), Output::Scroll(0.0, 53.0)]);
-        assert_eq!(read(&mut mouse), [(EV_REL, 0, 3), (EV_REL, 1, -2), (EV_REL, 0, 1), (EV_REL, 11, 120), (EV_REL, 8, 1)]);
+        assert_eq!(
+            read(&mut mouse),
+            [(EV_REL, 0, 3), (EV_REL, 1, -2), (EV_REL, 0, 1), (EV_REL, 11, 120), (EV_REL, 8, 1)]
+        );
         let mut s = PadState::default();
         s.press(PadButton::A);
         s.press(PadButton::DUp);
@@ -681,7 +821,14 @@ mod tests {
         // answer, so it runs beside the backend.
         let game = std::thread::spawn(move || {
             const EVIOCSFF: u64 = 1 << 30 | 48 << 16 | (b'E' as u64) << 8 | 0x80;
-            let mut e = FfEffect { kind: FF_RUMBLE, id: -1, strong: 0x8000, weak: 0x4000, length: 200, ..Default::default() };
+            let mut e = FfEffect {
+                kind: FF_RUMBLE,
+                id: -1,
+                strong: 0x8000,
+                weak: 0x4000,
+                length: 200,
+                ..Default::default()
+            };
             pad.ioctl_ptr(EVIOCSFF, &mut e).unwrap();
             pad.send(&[(EV_FF, e.id as u16, 1)]);
             pad

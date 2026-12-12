@@ -17,8 +17,14 @@ pub struct Seen {
 impl Seen {
     pub fn new(info: &AppInfo) -> Option<Seen> {
         let id = info.portable_name()?;
-        let name = id.strip_prefix("steam:").map(String::from).or(info.name.clone()).unwrap_or_else(|| id.clone());
-        Some(Seen { name: name.trim_end_matches(".exe").into(), id, game: info.is_game(), info: info.clone() })
+        let name =
+            id.strip_prefix("steam:").map(String::from).or(info.name.clone()).unwrap_or_else(|| id.clone());
+        Some(Seen {
+            name: name.trim_end_matches(".exe").into(),
+            id,
+            game: info.is_game(),
+            info: info.clone(),
+        })
     }
 
     pub fn json(&self) -> Value {
@@ -78,8 +84,16 @@ impl Live {
     }
 
     pub fn parse(v: &Value) -> Live {
-        let nums = |k: &str| -> Vec<f64> { v.get(k).and_then(Value::as_array).into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0)).collect() };
-        let names = |k: &str| v.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+        let nums = |k: &str| -> Vec<f64> {
+            v.get(k)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|x| x.as_f64().unwrap_or(0.0))
+                .collect()
+        };
+        let names =
+            |k: &str| v.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
         let touch = |i: usize| {
             let t = v.get("touches")?.get(i)?.as_array()?;
             Some((t.first()?.as_f64()?, t.get(1)?.as_f64()?))
@@ -130,7 +144,10 @@ impl Summary {
         Summary {
             layout: t(v, "layout"),
             layout_error: v.get("layoutError").and_then(Value::as_str).map(String::from),
-            controller: v.get("controller").filter(|c| c.is_object()).map(|c| (t(c, "name"), id(c, "vendor"), id(c, "product"), t(c, "link"))),
+            controller: v
+                .get("controller")
+                .filter(|c| c.is_object())
+                .map(|c| (t(c, "name"), id(c, "vendor"), id(c, "product"), t(c, "link"))),
             profile: t(v, "profile"),
             why: t(v, "why"),
             pinned: b("pinned"),
@@ -154,13 +171,14 @@ mod tests {
             name: Some("Hades.exe".into()),
             ..Default::default()
         };
-        let seen = Seen { info: AppInfo { name: Some("Hades".into()), ..app.clone() }, ..Seen::new(&app).unwrap() };
+        let seen =
+            Seen { info: AppInfo { name: Some("Hades".into()), ..app.clone() }, ..Seen::new(&app).unwrap() };
         assert_eq!((seen.name.as_str(), seen.id.as_str(), seen.game), ("Hades", "steam:Hades", true));
         let s = Summary {
             layout: "/x".into(),
             layout_error: Some("bad".into()),
             controller: Some(("Pad".into(), 0x28de, 0x1303, "wireless".into())),
-            profile: "Games".into(),
+            profile: "Gamepad".into(),
             why: "w".into(),
             pinned: true,
             suggested: true,

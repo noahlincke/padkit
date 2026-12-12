@@ -3,7 +3,10 @@ use std::fmt::Write;
 use std::path::PathBuf;
 
 fn main() {
-    let lib = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../library").canonicalize().unwrap();
+    let lib = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
+        .join("../../library")
+        .canonicalize()
+        .unwrap();
     println!("cargo:rerun-if-changed={}", lib.display());
     println!("cargo:rerun-if-changed={}", lib.join("profiles").display());
     let mut files: Vec<PathBuf> = std::fs::read_dir(lib.join("profiles"))
@@ -17,7 +20,8 @@ fn main() {
     writeln!(out, "const GAMES: &str = include_str!({:?});", lib.join("games.json")).unwrap();
     writeln!(out, "const PROFILES: &[(&str, &str)] = &[").unwrap();
     for f in files {
-        writeln!(out, "    ({:?}, include_str!({:?})),", f.file_stem().unwrap().to_str().unwrap(), f).unwrap();
+        writeln!(out, "    ({:?}, include_str!({:?})),", f.file_stem().unwrap().to_str().unwrap(), f)
+            .unwrap();
     }
     writeln!(out, "];").unwrap();
     std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("library.rs"), out).unwrap();
