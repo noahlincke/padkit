@@ -378,8 +378,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            pointer_speed: 1100.0,
-            pointer_acceleration: 1.2,
+            pointer_speed: 1000.0,
+            pointer_acceleration: 1.0,
             scroll_speed: 900.0,
             stick_pointer_speed: 1400.0,
             stick_deadzone: 0.15,

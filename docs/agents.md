@@ -33,7 +33,8 @@ How `apply` folds it in:
 - Deleting a profile, or one app of several, is for the app or the file itself.
 
 A new profile has only the map you give it. For a game, start from
-`"gamepad": true`, which passes every control on as an Xbox pad's, and for
+`"gamepad": true`, which passes every control on as an Xbox pad's, with the right
+pad as a mouse (`"RightPad": "Pointer"`, as in every profile padkit ships), and for
 anything else from the layers the default profile uses.
 
 Installing: the README says how. The scripts can run again at any time, and

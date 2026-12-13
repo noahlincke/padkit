@@ -214,12 +214,13 @@ impl App {
         let mut specs = vec![
             (
                 "An Xbox controller",
-                serde_json::json!({"name": "New profile", "gamepad": true, "map": {"Guide.Tap": "Xbox.Guide"}, "layers": ["System", "App switcher"]}),
+                serde_json::json!({"name": "New profile", "gamepad": true, "map": {"RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick", "Guide.Tap": "Xbox.Guide"}, "layers": ["System", "App switcher"]}),
             ),
             (
                 "Keyboard and mouse",
                 serde_json::json!({"name": "New profile", "map": {
-                "LeftStick": "WASD", "RightStick": "Pointer", "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RT": "LeftClick", "LT": "RightClick",
+                "LeftStick": "WASD", "RightStick": "Pointer", "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick",
+                "RT": "LeftClick", "LT": "RightClick",
                 "A": "Space", "B": "Esc", "X": "R", "Y": "E", "DPad": "Arrows", "LB": "Q", "RB": "F", "View": "Tab", "Menu": "Esc", "LS": "Shift", "RS": "Ctrl",
             }, "layers": ["System", "App switcher", "Numbers"]}),
             ),

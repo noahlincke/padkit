@@ -232,6 +232,29 @@ fn right_pad_mouse_and_tap() {
 }
 
 #[test]
+fn the_right_pad_is_a_mouse_everywhere() {
+    for platform in Platform::ALL {
+        let layout = start(platform);
+        let games = library::get().games.iter().map(|g| layout.suggested(&g.profile_spec()).unwrap());
+        for profile in layout.profiles.iter().cloned().chain(games) {
+            // In every layer too, held before the finger lands.
+            for hold in [None, Some(Guide), Some(L4), Some(R4)] {
+                let mut p = Pad::new(profile.clone());
+                p.press(0.0, &hold.into_iter().collect::<Vec<_>>());
+                p.run(0.5);
+                p.touch(0.6, 1, Some(Touch::new(0.5, 0.5)));
+                let out = p.touch(0.604, 1, Some(Touch::new(0.52, 0.5)));
+                assert!(
+                    out.iter().any(|o| matches!(o, Move(x, _) if *x > 0.0)),
+                    "{} {hold:?}: {out:?}",
+                    profile.name
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn left_pad_scrolls_up_and_down_only() {
     let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.touch(0.0, 0, Some(Touch::new(0.5, 0.5)));

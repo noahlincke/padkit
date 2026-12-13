@@ -8,7 +8,7 @@ is a mistake in it, it says so and keeps the last good one.
 
 ```json
 {
-  "settings": { "pointerSpeed": 1100 },
+  "settings": { "pointerSpeed": 1200 },
   "layers": {
     "Editing": { "hold": "L4", "map": { "X": "Mod+C", "Y": "Mod+V" } }
   },
@@ -129,8 +129,8 @@ For everything, under `"settings"` at the top, or for one profile.
 
 | Key | Usually | |
 |---|---|---|
-| `pointerSpeed` | 1100 | pixels for a slow swipe across a pad |
-| `pointerAcceleration` | 1.2 | extra for a fast one |
+| `pointerSpeed` | 1000 | pixels for a slow swipe across a pad |
+| `pointerAcceleration` | 1 | extra for a fast one |
 | `stickPointerSpeed` | 1400 | pixels a second, stick all the way |
 | `scrollSpeed` | 900 | pixels for a swipe, or a second of full stick |
 | `naturalScroll` | true | on a pad, content follows the finger |

@@ -36,7 +36,7 @@ A game needs no entry if the plain Xbox pad every game gets already suits it.
 
 | | For |
 |---|---|
-| `gamepad` | games with controller support |
+| `gamepad` | games with controller support; the right pad is a mouse, as in every profile |
 | `gamepad-grips` | the same, with the D-pad on the grips too: flasks, items, emotes, stratagems while running |
 | `strategy` | mouse games with a map to move around: 4X, real-time strategy, city builders |
 | `pointer` | games that are all clicks |
