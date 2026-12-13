@@ -144,7 +144,8 @@ $link.Description = 'See and change what your controller does'
 $link.Save()
 
 # Logon task: unelevated, no console window.
-$user = "$env:USERDOMAIN\$env:USERNAME"
+# Not $env:USERDOMAIN, which is WORKGROUP over SSH and on some home PCs.
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless `"$exe`" agent --log `"$logFile`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
