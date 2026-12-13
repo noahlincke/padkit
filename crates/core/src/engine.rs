@@ -152,6 +152,10 @@ pub struct Engine {
     /// Wheel buttons held, and when each turns next.
     wheels: BTreeMap<Wheel, f64>,
     pads: [PadTracker; 2],
+    /// When each thumb last pressed a button or pushed a stick, and whether
+    /// the touch on its pad is a palm.
+    thumbs: [f64; 2],
+    palms: [bool; 2],
     last_tick: Option<f64>,
     walk: Walk,
 }
@@ -171,6 +175,8 @@ impl Engine {
             held: BTreeSet::new(),
             fired: BTreeSet::new(),
             wheels: BTreeMap::new(),
+            thumbs: [f64::NEG_INFINITY; 2],
+            palms: [false; 2],
             last_tick: None,
             walk: Walk::default(),
         }
@@ -263,7 +269,43 @@ impl Engine {
         d
     }
 
+    /// Palm rejection: a touch that starts while its thumb is on a button or
+    /// stick, or just after, is ignored until it lifts, and so is the rest of
+    /// a touch once that thumb presses something.
+    fn reject_palms(&mut self, f: &InputFrame, now: f64) -> InputFrame {
+        use Control::*;
+        let mut f = *f;
+        let s = &self.profile.settings;
+        if s.palm_reject_ms <= 0.0 {
+            return f;
+        }
+        let busy = |buttons: [Control; 5], x: f64, y: f64| {
+            buttons.iter().any(|b| f.buttons.has(*b)) || x.hypot(y) > s.stick_deadzone
+        };
+        let busy = [
+            busy([DUp, DDown, DLeft, DRight, LS], f.sticks[0], f.sticks[1]),
+            busy([A, B, X, Y, RS], f.sticks[2], f.sticks[3]),
+        ];
+        for (side, busy) in busy.into_iter().enumerate() {
+            if busy {
+                self.thumbs[side] = now;
+            }
+            if f.touches[side].is_none() {
+                self.palms[side] = false;
+            } else if !self.palms[side] && (now - self.thumbs[side]) * 1000.0 < s.palm_reject_ms {
+                self.palms[side] = true;
+                // Ends the touch without a tap or a glide.
+                self.pads[side].reset();
+            }
+            if self.palms[side] {
+                f.touches[side] = None;
+            }
+        }
+        f
+    }
+
     pub fn tick(&mut self, frame: &InputFrame, now: f64) -> Vec<Output> {
+        let frame = &self.reject_palms(frame, now);
         let dt = (now - self.last_tick.unwrap_or(now)).clamp(0.0, 0.05);
         self.last_tick = Some(now);
         let left = self.pads[0].update(frame.touches[0], frame.buttons.has(Control::LPadClick), now, dt);

@@ -255,6 +255,32 @@ fn the_right_pad_is_a_mouse_everywhere() {
 }
 
 #[test]
+fn a_thumb_resting_on_a_pad_is_not_the_mouse() {
+    let moved = |out: &[Output]| out.iter().any(|o| matches!(o, Move(..)));
+    let mut p = Pad::new(game(Platform::Mac, "Path of Exile 2"));
+    p.press(0.0, &[A]);
+    p.touch(0.1, 1, Some(Touch::new(0.5, 0.5)));
+    p.release(0.2, &[A]);
+    assert!(!moved(&p.touch(0.5, 1, Some(Touch::new(0.6, 0.5)))), "it landed while A was down");
+    assert_eq!(keys(p.touch(0.52, 1, None)), NOTHING, "and lifting it is no tap");
+    p.touch(1.0, 1, Some(Touch::new(0.5, 0.5)));
+    assert!(moved(&p.touch(1.01, 1, Some(Touch::new(0.55, 0.5)))), "a touch of its own moves");
+    p.press(1.02, &[Y]);
+    assert!(!moved(&p.touch(1.03, 1, Some(Touch::new(0.6, 0.5)))), "pressing Y stops it");
+    p.release(1.1, &[Y]);
+    p.touch(1.2, 1, None);
+    p.axes(2.0, &[("RX", 1.0)]);
+    p.axes(2.1, &[("RX", 0.0)]);
+    p.touch(2.2, 1, Some(Touch::new(0.5, 0.5)));
+    assert!(!moved(&p.touch(2.21, 1, Some(Touch::new(0.55, 0.5)))), "just off the right stick");
+
+    let mut d = Pad::new(own(Platform::Mac, "Desktop"));
+    d.press(0.0, &[A]);
+    d.touch(0.1, 1, Some(Touch::new(0.5, 0.5)));
+    assert!(moved(&d.touch(0.11, 1, Some(Touch::new(0.55, 0.5)))), "not on the desktop");
+}
+
+#[test]
 fn left_pad_scrolls_up_and_down_only() {
     let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.touch(0.0, 0, Some(Touch::new(0.5, 0.5)));
@@ -519,7 +545,9 @@ fn grips_as_the_dpad() {
 #[test]
 fn analog_outputs_from_anything() {
     let map = r#"{"RT": "Xbox.RightStick.Up", "A": "Xbox.LT", "DPad": "Xbox.LeftStick", "LeftStick.Up": "Xbox.RT", "RightPad": "Xbox.RightStick"}"#;
-    let mut p = Pad::new(one(&format!(r#"{{"name": "T", "default": true, "map": {map}}}"#)));
+    let mut p = Pad::new(one(&format!(
+        r#"{{"name": "T", "default": true, "settings": {{"palmRejectMs": 0}}, "map": {map}}}"#
+    )));
     p.at(0.0, &[A, DLeft], &[], &[("RT", 0.6), ("LY", -0.3)]);
     let s = p.e.pad_state();
     assert_eq!((s.sticks, s.triggers), ([-1.0, 0.0, 0.0, -0.6], [1.0, 0.3]));

@@ -88,6 +88,9 @@
    "name": "Desktop",
    "note": "Everything that isn't a game: the controller runs the computer.",
    "default": true,
+   "settings": {
+    "palmRejectMs": 0
+   },
    "apps": [
     "any app"
    ],

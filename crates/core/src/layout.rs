@@ -368,6 +368,7 @@ pub struct Settings {
     pub pad_tap_ms: f64,
     pub pad_tap_motion: f64,
     pub glide_friction: f64,
+    pub palm_reject_ms: f64,
     pub tick_hz: f64,
     pub natural_scroll: bool,
     pub glide: bool,
@@ -389,6 +390,7 @@ impl Default for Settings {
             pad_tap_ms: 160.0,
             pad_tap_motion: 0.03,
             glide_friction: 4.0,
+            palm_reject_ms: 300.0,
             tick_hz: 250.0,
             natural_scroll: true,
             glide: true,
@@ -411,6 +413,7 @@ pub const SETTINGS: &[SettingDef] = &[
     SettingDef { key: "padTapMs", label: "Pad tap time", help: "The longest touch that counts as a tap, in ms", range: (60.0, 400.0), field: |s| &mut s.pad_tap_ms },
     SettingDef { key: "padTapMotion", label: "Pad tap motion", help: "How far a finger may slide and still tap", range: (0.0, 0.15), field: |s| &mut s.pad_tap_motion },
     SettingDef { key: "glideFriction", label: "Glide friction", help: "How soon a flick comes to rest", range: (1.0, 15.0), field: |s| &mut s.glide_friction },
+    SettingDef { key: "palmRejectMs", label: "Palm rejection", help: "How long after a thumb button or stick a pad ignores a new touch, in ms; 0 is off", range: (0.0, 1000.0), field: |s| &mut s.palm_reject_ms },
     SettingDef { key: "tickHz", label: "Reads per second", help: "Read when padkit starts", range: (60.0, 1000.0), field: |s| &mut s.tick_hz },
 ];
 

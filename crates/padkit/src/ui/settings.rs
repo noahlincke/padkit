@@ -35,7 +35,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 }
             });
         };
-        group(ui, app, &mut now, "POINTER AND SCROLLING", &["pointerSpeed", "pointerAcceleration", "stickPointerSpeed", "scrollSpeed", "naturalScroll", "glide", "glideFriction"]);
+        group(ui, app, &mut now, "POINTER AND SCROLLING", &["pointerSpeed", "pointerAcceleration", "stickPointerSpeed", "scrollSpeed", "naturalScroll", "glide", "glideFriction", "palmRejectMs"]);
         group(ui, app, &mut now, "STICKS AND TRIGGERS", &["stickDeadzone", "stickPress", "triggerPress"]);
         group(ui, app, &mut now, "TAPS", &["tapMs", "padTapMs", "padTapMotion"]);
         group(ui, app, &mut now, "GAMES", &["virtualGamepad", "suggestions", "tickHz"]);
