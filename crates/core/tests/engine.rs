@@ -209,6 +209,43 @@ fn a_stick_scrolls_the_way_it_points() {
 }
 
 #[test]
+fn pressure_double_click_rearms_without_lifting() {
+    let mut pad = Pad::new(own(Platform::Mac, "Gamepad"));
+    pad.f.touches[1] = Some(Touch::new(0.5, 0.5));
+    for (time, pressure, expected) in [
+        (0.0, 0.04, ""),
+        (0.01, 0.11, "+LeftClick"),
+        (0.02, 0.08, ""),
+        (0.03, 0.05, "-LeftClick"),
+        (0.06, 0.12, "+LeftClick"),
+        (0.08, 0.02, "-LeftClick"),
+    ] {
+        pad.f.pad_pressure[1] = pressure;
+        assert_eq!(keys(pad.tick(time)).join(","), expected);
+        assert_eq!(pad.e.click_feedback(), [false, expected == "+LeftClick"]);
+    }
+    assert_eq!(keys(pad.touch(0.09, 1, None)), NOTHING);
+}
+
+#[test]
+fn pressure_respects_palms_and_hardware_only_mode() {
+    let mut pad = Pad::new(own(Platform::Mac, "Gamepad"));
+    pad.f.pad_pressure[1] = 0.5;
+    pad.f.touches[1] = Some(Touch::new(0.5, 0.5));
+    pad.press(0.0, &[A, RPadClick]);
+    assert!(!pad.e.digital().has(RPadClick));
+    assert_eq!(pad.e.click_feedback(), [false; 2]);
+    let mut profile = own(Platform::Windows, "Gamepad");
+    profile.settings.pad_click_pressure = 0.0;
+    profile.settings.pad_click_haptics = false;
+    let mut pad = Pad::new(profile);
+    pad.f.pad_pressure[1] = 0.9;
+    assert_eq!(keys(pad.touch(0.0, 1, Some(Touch::new(0.5, 0.5)))), NOTHING);
+    assert_eq!(keys(pad.press(0.01, &[RPadClick])), ["+LeftClick"]);
+    assert_eq!(pad.e.click_feedback(), [false; 2]);
+}
+
+#[test]
 fn right_pad_mouse_and_tap() {
     let mut p = Pad::new(own(Platform::Mac, "Gamepad"));
     p.touch(0.0, 1, Some(Touch::new(0.5, 0.5)));

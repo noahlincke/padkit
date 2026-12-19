@@ -139,6 +139,10 @@ For everything, under `"settings"` at the top, or for one profile.
 | `stickPress`, `triggerPress` | 0.5, 0.35 | how far to press a key |
 | `tapMs` | 250 | the longest press that is a `.Tap` |
 | `padTapMs`, `padTapMotion` | 160, 0.03 | the longest touch that is a tap, and how still |
+| `padClickPressure` | 0.10 | Steam Controller pad pressure (0–1); release below 65% of this point. Set 0 for hardware clicks only. |
+| `padClickHaptics` | true | pulse the clicked side for 16 ms after a pad mouse-down, unless game rumble is playing |
+| `idleMinutes` | 0 | 0 leaves shutdown to firmware; otherwise 1–120 idle minutes on a battery-powered 2026 Steam Controller. Input, reconnects and wake reset the timer. |
+| `layerHaptics`, `scrollHaptics` | false | optional light pulses for layer changes and scrolling. Clicks and game rumble take priority. |
 | `palmRejectMs` | 300 | after a thumb button or stick, how long a pad ignores a new touch; the starting Desktop profile sets 0 |
 | `virtualGamepad` | true | plug in a virtual Xbox pad |
 | `suggestions` | true | use the library |

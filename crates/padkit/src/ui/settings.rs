@@ -37,7 +37,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         };
         group(ui, app, &mut now, "POINTER AND SCROLLING", &["pointerSpeed", "pointerAcceleration", "stickPointerSpeed", "scrollSpeed", "naturalScroll", "glide", "glideFriction", "palmRejectMs"]);
         group(ui, app, &mut now, "STICKS AND TRIGGERS", &["stickDeadzone", "stickPress", "triggerPress"]);
-        group(ui, app, &mut now, "TAPS", &["tapMs", "padTapMs", "padTapMotion"]);
+        group(ui, app, &mut now, "TAPS AND CLICKS", &["tapMs", "padTapMs", "padTapMotion", "padClickPressure", "padClickHaptics"]);
+        group(ui, app, &mut now, "STEAM CONTROLLER", &["idleMinutes", "layerHaptics", "scrollHaptics"]);
         group(ui, app, &mut now, "GAMES", &["virtualGamepad", "suggestions", "tickHz"]);
         ui.add_space(14.0);
         heading(ui, "THE LAYOUT FILE");
@@ -150,7 +151,13 @@ fn slider(app: &mut App, ui: &mut Ui, d: &SettingDef, now: &mut Settings) {
     line(ui, d.label, d.help, |ui| {
         ui.spacing_mut().slider_width = 150.0;
         ui.spacing_mut().interact_size.x = 52.0;
-        let step = if fine { 0.01 } else { 10.0 };
+        let step = if fine {
+            0.01
+        } else if d.key == "idleMinutes" {
+            1.0
+        } else {
+            10.0
+        };
         let r =
             ui.add(egui::Slider::new(&mut v, d.range.0..=d.range.1).step_by(step).max_decimals(if fine {
                 2

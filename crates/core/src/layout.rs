@@ -367,6 +367,11 @@ pub struct Settings {
     pub tap_ms: f64,
     pub pad_tap_ms: f64,
     pub pad_tap_motion: f64,
+    pub pad_click_pressure: f64,
+    pub pad_click_haptics: bool,
+    pub layer_haptics: bool,
+    pub scroll_haptics: bool,
+    pub idle_minutes: f64,
     pub glide_friction: f64,
     pub palm_reject_ms: f64,
     pub tick_hz: f64,
@@ -389,6 +394,11 @@ impl Default for Settings {
             tap_ms: 250.0,
             pad_tap_ms: 160.0,
             pad_tap_motion: 0.03,
+            pad_click_pressure: 0.10,
+            pad_click_haptics: true,
+            layer_haptics: false,
+            scroll_haptics: false,
+            idle_minutes: 0.0,
             glide_friction: 4.0,
             palm_reject_ms: 300.0,
             tick_hz: 250.0,
@@ -402,6 +412,8 @@ impl Default for Settings {
 
 #[rustfmt::skip]
 pub const SETTINGS: &[SettingDef] = &[
+    SettingDef { key: "idleMinutes", label: "Power off after", help: "Minutes without input on Bluetooth or Puck; 0 leaves power to the controller", range: (0.0, 120.0), field: |s| &mut s.idle_minutes },
+    SettingDef { key: "padClickPressure", label: "Pad click pressure", help: "Steam Controller pressure to click; 0 uses hardware clicks only", range: (0.0, 1.0), field: |s| &mut s.pad_click_pressure },
     SettingDef { key: "pointerSpeed", label: "Pointer speed", help: "Pixels for a slow swipe across a whole pad", range: (200.0, 4000.0), field: |s| &mut s.pointer_speed },
     SettingDef { key: "pointerAcceleration", label: "Pointer acceleration", help: "Extra speed for a fast swipe", range: (0.0, 4.0), field: |s| &mut s.pointer_acceleration },
     SettingDef { key: "stickPointerSpeed", label: "Stick pointer speed", help: "Pixels a second with the stick pushed all the way", range: (200.0, 5000.0), field: |s| &mut s.stick_pointer_speed },
@@ -419,6 +431,9 @@ pub const SETTINGS: &[SettingDef] = &[
 
 #[rustfmt::skip]
 pub const SWITCHES: &[SwitchDef] = &[
+    SwitchDef { key: "layerHaptics", label: "Layer feedback", help: "A light pulse when entering or leaving a layer", field: |s| &mut s.layer_haptics },
+    SwitchDef { key: "scrollHaptics", label: "Scroll feedback", help: "Light ticks while scrolling, not during glide", field: |s| &mut s.scroll_haptics },
+    SwitchDef { key: "padClickHaptics", label: "Pad click feedback", help: "A short pulse when a Steam Controller pad sends a mouse click", field: |s| &mut s.pad_click_haptics },
     SwitchDef { key: "naturalScroll", label: "Natural scrolling", help: "On a pad, content follows the finger", field: |s| &mut s.natural_scroll },
     SwitchDef { key: "glide", label: "Glide", help: "The pointer and scrolling carry on after a flick", field: |s| &mut s.glide },
     SwitchDef { key: "virtualGamepad", label: "Virtual Xbox pad", help: "Plug in a virtual controller for games", field: |s| &mut s.virtual_gamepad },

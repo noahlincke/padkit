@@ -72,6 +72,7 @@ pub enum Change {
 pub struct Input {
     gamepad: *mut SDL_Gamepad,
     ready: bool,
+    game_rumble_until: Option<std::time::Instant>,
     /// Gamepad events seen; the accelerometer streams, so this keeps rising
     /// while reports reach this process.
     pub events: u64,
@@ -85,6 +86,18 @@ fn cstr(p: *const std::ffi::c_char) -> String {
 }
 
 const VALVE: u16 = 0x28de;
+
+fn wireless_link(vendor: u16, product: u16) -> Option<&'static str> {
+    match (vendor, product) {
+        (VALVE, 0x1303) => Some("Bluetooth"),
+        (VALVE, 0x1304) => Some("Puck"),
+        _ => None,
+    }
+}
+
+fn on_cable(vendor: u16, product: u16, state: SDL_JoystickConnectionState) -> bool {
+    state == SDL_JOYSTICK_CONNECTION_WIRED && wireless_link(vendor, product).is_none()
+}
 
 /// The message that turns a Steam Controller off, as Steam sends it. The 2026
 /// one's messages start with report 1, the 2015 one's are a byte longer.
@@ -157,8 +170,29 @@ pub fn list_open() -> String {
 }
 
 impl Input {
+    #[cfg(target_os = "macos")]
+    pub fn capture_bluetooth(enabled: bool) {
+        unsafe {
+            SDL_SetHint(c"PADKIT_CAPTURE_BT".as_ptr(), if enabled { c"1" } else { c"0" }.as_ptr());
+            SDL_ResetHint(c"PADKIT_CAPTURE_ACTIVE".as_ptr());
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn bluetooth_controller(&self) -> bool {
+        !self.gamepad.is_null()
+            && unsafe {
+                SDL_GetGamepadVendor(self.gamepad) == VALVE && SDL_GetGamepadProduct(self.gamepad) == 0x1303
+            }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn captured(&self) -> bool {
+        self.bluetooth_controller() && unsafe { SDL_GetHintBoolean(c"PADKIT_CAPTURE_ACTIVE".as_ptr(), false) }
+    }
+
     pub fn new() -> Input {
-        Input { gamepad: ptr::null_mut(), ready: false, events: 0 }
+        Input { gamepad: ptr::null_mut(), ready: false, events: 0, game_rumble_until: None }
     }
 
     pub fn start(&mut self, own_pad: Option<(u16, u16)>) -> Result<(), String> {
@@ -221,6 +255,7 @@ impl Input {
                         let g = SDL_OpenGamepad(e.gdevice.which);
                         if !g.is_null() {
                             self.gamepad = g;
+                            self.game_rumble_until = None;
                             SDL_SetGamepadSensorEnabled(g, SDL_SENSOR_ACCEL, true);
                             change = Some(Change::Connected(self.describe()));
                         }
@@ -237,6 +272,14 @@ impl Input {
             }
         }
         change
+    }
+
+    fn steam_pads(&self) -> bool {
+        !self.gamepad.is_null()
+            && unsafe {
+                SDL_GetGamepadVendor(self.gamepad) == VALVE
+                    && matches!(SDL_GetGamepadProduct(self.gamepad), 0x1302..=0x1305)
+            }
     }
 
     pub fn frame(&self) -> InputFrame {
@@ -264,6 +307,9 @@ impl Input {
                 let (mut down, mut x, mut y, mut p) = (false, 0f32, 0f32, 0f32);
                 if SDL_GetGamepadTouchpadFinger(g, pad, 0, &mut down, &mut x, &mut y, &mut p) && down {
                     f.touches[pad_slot(pad, pads)] = Some(Touch::new(x as f64, y as f64));
+                    if self.steam_pads() {
+                        f.pad_pressure[pad_slot(pad, pads)] = p;
+                    }
                 }
             }
         }
@@ -271,11 +317,36 @@ impl Input {
     }
 
     /// The game's rumble, on the controller's haptics.
-    pub fn rumble(&self, low: u16, high: u16, ms: u32) {
+    pub fn rumble(&mut self, low: u16, high: u16, ms: u32) {
+        self.game_rumble_until = (low != 0 || high != 0)
+            .then(|| std::time::Instant::now() + std::time::Duration::from_millis(ms.into()));
         if !self.gamepad.is_null() {
             unsafe {
                 SDL_RumbleGamepad(self.gamepad, low, high, ms);
             }
+        }
+    }
+
+    pub fn pulse(&self, [left, right]: [bool; 2], strength: u16, ms: u32) {
+        if (left || right)
+            && self.steam_pads()
+            && !self.game_rumble_until.is_some_and(|end| end > std::time::Instant::now())
+        {
+            unsafe {
+                SDL_RumbleGamepad(self.gamepad, u16::from(left) * strength, u16::from(right) * strength, ms);
+            }
+        }
+    }
+
+    pub fn wireless_battery(&self) -> Option<i32> {
+        if self.gamepad.is_null() {
+            return None;
+        }
+        unsafe {
+            wireless_link(SDL_GetGamepadVendor(self.gamepad), SDL_GetGamepadProduct(self.gamepad))?;
+            let mut percent = -1;
+            let state = SDL_GetGamepadPowerInfo(self.gamepad, &mut percent);
+            (state == SDL_POWERSTATE_ON_BATTERY && (0..=100).contains(&percent)).then_some(percent)
         }
     }
 
@@ -284,7 +355,7 @@ impl Input {
         let (name, vendor, product, _) = self.identity().ok_or("no controller is connected")?;
         let m = off_message(vendor, product).ok_or(format!("{name} can't be turned off from here"))?;
         unsafe {
-            if SDL_GetGamepadConnectionState(self.gamepad) == SDL_JOYSTICK_CONNECTION_WIRED {
+            if on_cable(vendor, product, SDL_GetGamepadConnectionState(self.gamepad)) {
                 return Err("on its cable, the controller stays on".into());
             }
             SDL_RumbleGamepad(self.gamepad, 0, 0, 0);
@@ -302,23 +373,18 @@ impl Input {
             return None;
         }
         unsafe {
-            let link = match SDL_GetGamepadConnectionState(g) {
-                // The 2026 Steam Controller switches between these two.
-                _ if SDL_GetGamepadVendor(g) == VALVE && SDL_GetGamepadProduct(g) == 0x1303 => "Bluetooth",
-                _ if SDL_GetGamepadVendor(g) == VALVE && SDL_GetGamepadProduct(g) == 0x1304 => "Puck",
-                SDL_JOYSTICK_CONNECTION_WIRED => "wired",
-                SDL_JOYSTICK_CONNECTION_WIRELESS => "wireless",
-                _ => "connected",
-            };
+            let vendor = SDL_GetGamepadVendor(g);
+            let product = SDL_GetGamepadProduct(g);
+            let link =
+                wireless_link(vendor, product).unwrap_or_else(|| match SDL_GetGamepadConnectionState(g) {
+                    SDL_JOYSTICK_CONNECTION_WIRED => "wired",
+                    SDL_JOYSTICK_CONNECTION_WIRELESS => "wireless",
+                    _ => "connected",
+                });
             let mut pct: i32 = -1;
             SDL_GetGamepadPowerInfo(g, &mut pct);
             let battery = if pct >= 0 { format!(", battery {pct}%") } else { String::new() };
-            Some((
-                cstr(SDL_GetGamepadName(g)),
-                SDL_GetGamepadVendor(g),
-                SDL_GetGamepadProduct(g),
-                format!("{link}{battery}"),
-            ))
+            Some((cstr(SDL_GetGamepadName(g)), vendor, product, format!("{link}{battery}")))
         }
     }
 
@@ -340,6 +406,15 @@ mod tests {
     fn a_lone_touchpad_is_the_pointer() {
         assert_eq!(pad_slot(0, 1), 1, "DualSense");
         assert_eq!([pad_slot(0, 2), pad_slot(1, 2)], [0, 1], "Steam Controller");
+    }
+
+    #[test]
+    fn a_wired_receiver_is_not_a_cabled_controller() {
+        let wired = SDL_JOYSTICK_CONNECTION_WIRED;
+        assert!(!on_cable(VALVE, 0x1304, wired));
+        assert!(!on_cable(VALVE, 0x1303, wired));
+        assert!(on_cable(VALVE, 0x1302, wired));
+        assert!(on_cable(0x054c, 0x1304, wired));
     }
 
     #[test]

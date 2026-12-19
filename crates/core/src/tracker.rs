@@ -76,6 +76,7 @@ impl PadTracker {
         let mut s = Step::default();
         if let Some(t) = touch {
             if !self.touching {
+                self.tap_until = -1.0;
                 self.touching = true;
                 self.last = t;
                 self.start = t;

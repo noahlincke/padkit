@@ -43,6 +43,7 @@ pub struct InputFrame {
     pub triggers: [f64; 2],
     /// Fingers on the left and right pad.
     pub touches: [Option<Touch>; 2],
+    pub pad_pressure: [f32; 2],
 }
 
 impl InputFrame {
@@ -152,6 +153,7 @@ pub struct Engine {
     /// Wheel buttons held, and when each turns next.
     wheels: BTreeMap<Wheel, f64>,
     pads: [PadTracker; 2],
+    click_feedback: [bool; 2],
     /// When each thumb last pressed a button or pushed a stick, and whether
     /// the touch on its pad is a palm.
     thumbs: [f64; 2],
@@ -164,6 +166,7 @@ impl Engine {
     pub fn new(profile: Profile) -> Engine {
         Engine {
             pads: [PadTracker::new(&profile.settings), PadTracker::new(&profile.settings)],
+            click_feedback: [false; 2],
             profile,
             pad: PadState::default(),
             engaged: vec![],
@@ -192,8 +195,14 @@ impl Engine {
     pub fn digital(&self) -> Controls {
         self.digital
     }
+    pub fn click_feedback(&self) -> [bool; 2] {
+        self.click_feedback
+    }
     pub fn engaged_layers(&self) -> Vec<&str> {
         self.engaged.iter().map(|e| self.profile.layers[e.layer].name.as_str()).collect()
+    }
+    pub fn top_layer(&self) -> Option<usize> {
+        self.engaged.last().map(|entry| entry.layer)
     }
 
     /// Swaps in a profile. The outputs let go of what the old one held.
@@ -305,7 +314,21 @@ impl Engine {
     }
 
     pub fn tick(&mut self, frame: &InputFrame, now: f64) -> Vec<Output> {
-        let frame = &self.reject_palms(frame, now);
+        let mut filtered = self.reject_palms(frame, now);
+        self.click_feedback = [false; 2];
+        for (side, button) in [Control::LPadClick, Control::RPadClick].into_iter().enumerate() {
+            let point = self.profile.settings.pad_click_pressure as f32;
+            let threshold = if self.digital.has(button) { point * 0.65 } else { point };
+            if self.palms[side] && self.profile.settings.palm_reject_ms > 0.0 {
+                filtered.buttons.remove(button);
+            } else if point > 0.0
+                && filtered.touches[side].is_some()
+                && filtered.pad_pressure[side] >= threshold
+            {
+                filtered.buttons.insert(button);
+            }
+        }
+        let frame = &filtered;
         let dt = (now - self.last_tick.unwrap_or(now)).clamp(0.0, 0.05);
         self.last_tick = Some(now);
         let left = self.pads[0].update(frame.touches[0], frame.buttons.has(Control::LPadClick), now, dt);
@@ -356,6 +379,7 @@ impl Engine {
             }
         };
         let mut used = vec![];
+        let mut feedback = [false; 2];
         for c in Control::ALL.iter().copied().filter(|c| !c.is_whole()) {
             let on = live.has(c);
             // A trigger can feed an analog axis before it counts as pressed.
@@ -372,6 +396,16 @@ impl Engine {
             let acts = map.press(c);
             if on && !acts.is_empty() {
                 used.extend(at);
+                if self.profile.settings.pad_click_haptics
+                    && !before.has(c)
+                    && acts.iter().any(|act| matches!(act, Act::Mouse(_)) && !self.held.contains(act))
+                {
+                    match c {
+                        Control::LPadClick | Control::LPadTap => feedback[0] = true,
+                        Control::RPadClick | Control::RPadTap => feedback[1] = true,
+                        _ => {}
+                    }
+                }
             }
             acts.iter().for_each(|a| add(*a, amount, on));
         }
@@ -404,6 +438,7 @@ impl Engine {
         out.extend(down.iter().filter(|a| a.is_modifier()).map(|a| Output::Down(*a)));
         out.extend(down.iter().filter(|a| !a.is_modifier()).map(|a| Output::Down(*a)));
         self.held = wanted;
+        self.click_feedback = feedback;
         if mv != (0.0, 0.0) {
             out.push(Output::Move(mv.0, mv.1));
         }

@@ -9,6 +9,9 @@ default-run = "padkit"
 [lib]
 name = "padkit_lib"
 
+[build-dependencies]
+sha2 = "0.11"
+
 [dependencies]
 padkit-core = { path = "../core" }
 serde_json.workspace = true

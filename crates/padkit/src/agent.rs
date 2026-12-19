@@ -39,6 +39,35 @@ pub struct Agent {
     last_live: Live,
     last_summary: Summary,
     events_per_second: u64,
+    power: Power,
+    last_scroll: f64,
+}
+
+#[derive(Default)]
+struct Power {
+    last_active: f64,
+    last_sample: f64,
+    warned: bool,
+    low: bool,
+    attempted: bool,
+}
+
+impl Power {
+    fn update(&mut self, now: f64, active: bool, minutes: f64, battery: Option<i32>) -> (bool, bool) {
+        if active || battery.is_none() || minutes <= 0.0 || now - self.last_sample > 2.0 {
+            self.last_active = now;
+            self.attempted = false;
+        }
+        self.last_sample = now;
+        self.low = battery.is_some_and(|percent| percent <= 15);
+        let alert = self.low && !self.warned;
+        if alert || battery.is_some_and(|percent| percent >= 20) {
+            self.warned = alert;
+        }
+        let off = !self.attempted && minutes > 0.0 && now - self.last_active >= minutes.max(1.0) * 60.0;
+        self.attempted |= off;
+        (alert, off)
+    }
 }
 
 fn stamp(p: &PathBuf) -> Option<(SystemTime, u64)> {
@@ -71,6 +100,8 @@ impl Agent {
             last_live: Live::default(),
             last_summary: Summary::default(),
             events_per_second: 0,
+            power: Power::default(),
+            last_scroll: f64::NEG_INFINITY,
         }
     }
 
@@ -87,6 +118,10 @@ impl Agent {
         // Before the controller opens, unless the system still has to ask for
         // permissions, whose dialogs a sealed process may not get.
         self.seal()?;
+        #[cfg(target_os = "macos")]
+        let mut capture = self.should_capture();
+        #[cfg(target_os = "macos")]
+        Input::capture_bluetooth(capture);
         self.input.start(self.backend.own_pad())?;
         self.input.pump();
 
@@ -103,10 +138,12 @@ impl Agent {
             let now = Instant::now();
             match self.input.pump() {
                 Some(Change::Connected(d)) => {
+                    self.power = Power::default();
                     log(&format!("controller connected: {d}"));
                     self.broadcast(&format!("controller connected: {d}"));
                 }
                 Some(Change::Disconnected) => {
+                    self.power = Power::default();
                     // Lets go of everything, so a layer held while the
                     // controller powered off can't stay stuck.
                     log("controller disconnected; releasing everything");
@@ -142,6 +179,18 @@ impl Agent {
                     self.front = f;
                     self.remember();
                     self.choose_profile();
+                }
+                #[cfg(target_os = "macos")]
+                if capture != self.should_capture() {
+                    capture = self.should_capture();
+                    if self.input.bluetooth_controller() {
+                        self.release_all();
+                        self.input.stop();
+                        Input::capture_bluetooth(capture);
+                        self.input.start(self.backend.own_pad())?;
+                    } else {
+                        Input::capture_bluetooth(capture);
+                    }
                 }
             }
             let frame = self.input.frame();
@@ -180,7 +229,24 @@ impl Agent {
         let Some(engine) = self.engine.as_mut() else {
             return;
         };
+        let layer = engine.top_layer();
         let outs = engine.tick(frame, now);
+        let settings = &engine.profile().settings;
+        let active = !frame.buttons.is_empty()
+            || frame.touches.iter().any(Option::is_some)
+            || frame.triggers.iter().any(|value| *value > 0.05)
+            || frame
+                .sticks
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .any(|pair| pair[0].hypot(pair[1]) > settings.stick_deadzone);
+        let (alert, idle_off) = self.power.update(
+            now,
+            active || self.quiet_until.is_some(),
+            settings.idle_minutes,
+            self.input.wireless_battery(),
+        );
         if self.quiet_until.is_some() {
             // The engine still follows the controller, but nobody hears it.
             if self.quiet_until.is_some_and(|t| Instant::now() >= t) {
@@ -194,11 +260,30 @@ impl Agent {
         self.backend.pad(&pad);
         if let Some((low, high, ms)) = self.backend.rumble() {
             self.input.rumble(low, high, ms);
+        } else if !self.dry_run {
+            if engine.click_feedback() != [false; 2] {
+                self.input.pulse(engine.click_feedback(), 22000, 16);
+            } else if alert {
+                self.input.pulse([true; 2], 16000, 150);
+            } else if settings.layer_haptics && layer != engine.top_layer() {
+                self.input.pulse([true; 2], 11500, 12);
+            } else if settings.scroll_haptics
+                && active
+                && now - self.last_scroll >= 0.09
+                && outs.iter().any(|out| matches!(out, Output::Scroll(..) | Output::Notch(_)))
+            {
+                self.input.pulse([true, false], 9500, 10);
+                self.last_scroll = now;
+            }
+        }
+        if alert {
+            log("Controller battery low (15% or less)");
+            self.broadcast("Controller battery low (15% or less)");
         }
         if !self.monitors.is_empty() {
             self.monitor(&outs);
         }
-        if outs.contains(&Output::System(System::ControllerOff)) {
+        if idle_off || outs.contains(&Output::System(System::ControllerOff)) {
             self.controller_off();
         }
     }
@@ -351,6 +436,27 @@ impl Agent {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn should_capture(&self) -> bool {
+        !self.dry_run
+            && self.profile().is_some_and(|profile| {
+                !profile.gamepad || self.front.as_ref().is_some_and(|front| front.windows_path.is_some())
+            })
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        let mut warnings = Vec::new();
+        if self.power.low {
+            warnings.push("Controller battery low (15% or less). Connect the charging cable.".into());
+        }
+        #[cfg(target_os = "macos")]
+        if self.input.captured() {
+            return warnings;
+        }
+        warnings.extend(self.backend.warnings());
+        warnings
+    }
+
     fn reason(&self) -> String {
         if self.pinned.is_some() {
             return "pinned".into();
@@ -467,7 +573,7 @@ impl Agent {
             suggested: p.is_some_and(|p| p.suggested),
             sealed: self.sealed,
             needs: self.backend.needs(),
-            warnings: self.backend.warnings(),
+            warnings: self.warnings(),
             recent: self.recent.clone(),
         }
     }
@@ -478,11 +584,19 @@ impl Agent {
             std::process::id(),
             if self.dry_run { " [dry run]" } else { "" }
         )];
+        s.push(format!("build: {} {}", env!("CARGO_PKG_VERSION"), env!("PADKIT_SOURCE")));
         s.push(format!("layout: {}", self.path.display()));
         if let Some(e) = &self.load_error {
             s.push(format!("layout error: {e}"));
         }
         s.push(format!("controller: {}", self.input.describe()));
+        #[cfg(target_os = "macos")]
+        if self.input.bluetooth_controller() {
+            s.push(format!(
+                "Bluetooth access: {}",
+                if self.input.captured() { "exclusive" } else { "shared" }
+            ));
+        }
         if self.input.connected() {
             s.push(format!("input: {} reports/s", self.events_per_second));
         }
@@ -504,7 +618,7 @@ impl Agent {
         s.push(platform::seal::status(self.sealed));
         s.extend(self.backend.status());
         s.extend(self.backend.needs().into_iter().map(|n| format!("needed: {n}")));
-        s.extend(self.backend.warnings().into_iter().map(|w| format!("warning: {w}")));
+        s.extend(self.warnings().into_iter().map(|w| format!("warning: {w}")));
         s.join("\n")
     }
 }
@@ -529,4 +643,42 @@ pub fn show(path: &std::path::Path, profile: Option<&str>) -> Result<String, Str
         None => l.default_profile().clone(),
     };
     Ok(describe::profile(&p))
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::Power;
+
+    #[test]
+    fn idle_ignores_report_noise_and_resets_on_wake_or_input() {
+        let mut power = Power::default();
+        for second in 0..120 {
+            assert!(!power.update(second as f64, second == 60, 1.0, Some(80)).1);
+        }
+        assert!(power.update(120.0, false, 1.0, Some(80)).1);
+        assert!(!power.update(121.0, false, 1.0, Some(80)).1);
+        assert!(!power.update(900.0, false, 1.0, Some(80)).1);
+        for second in 901..1000 {
+            assert!(!power.update(second as f64, false, 1.0, None).1);
+        }
+        for second in 1000..1100 {
+            assert!(!power.update(second as f64, false, 0.0, Some(80)).1);
+        }
+    }
+
+    #[test]
+    fn low_battery_warns_once_until_recharged() {
+        let mut power = Power::default();
+        for (percent, alert) in [
+            (Some(15), true),
+            (Some(14), false),
+            (None, false),
+            (Some(16), false),
+            (Some(15), false),
+            (Some(20), false),
+            (Some(15), true),
+        ] {
+            assert_eq!(power.update(0.0, true, 0.0, percent).0, alert);
+        }
+    }
 }

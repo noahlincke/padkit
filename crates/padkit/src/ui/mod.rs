@@ -184,6 +184,11 @@ impl App {
                 (WARN, "Needs your permission".into(), "Open Settings to see what".into())
             }
             Some(a) => match &a.controller {
+                Some((_, _, _, link))
+                    if a.warnings.iter().any(|warning| warning.starts_with("Controller battery low")) =>
+                {
+                    (WARN, "Low battery".into(), link.clone())
+                }
                 Some((name, _, _, link)) => (GOOD, name.clone(), link.clone()),
                 None => (FAINT, "No controller".into(), "Turn it on or plug it in".into()),
             },

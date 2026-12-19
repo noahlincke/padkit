@@ -33,7 +33,9 @@ cargo run -- picture pad.png ":Desktop:DualSense:#Editing:X"   a layer, and a co
 
 ## Build
 
-Rust, and SDL3 from `scripts/fetch-sdl3.sh` (`.ps1` on Windows).
+Rust, and SDL3 from `scripts/fetch-sdl3.sh` (`.ps1` on Windows). On macOS,
+install CMake and the Xcode command line tools first. The script builds a
+universal SDL with opt-in exclusive access for Valve's Bluetooth 28de:1303.
 
 - **Linux** needs `packaging/linux-build-packages.txt` installed first.
 - **Windows** uses `rustup default stable-x86_64-pc-windows-gnu`, so no Visual

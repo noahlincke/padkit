@@ -119,8 +119,11 @@ once, for the udev rules that let you use your controller and `/dev/uinput`.
 top exactly what it changes, and takes it all back with `--uninstall`
 (`-Uninstall` on Windows).
 
-If Steam has the controller too, under Steam Input, everything happens twice.
-Quit Steam or turn Steam Input off for that controller.
+On macOS, `padkit status` shows whether the 2026 Steam Controller over
+Bluetooth is exclusive to padkit. Desktop and Wine profiles request exclusive
+access to prevent duplicate Steam Input. Native `gamepad: true` profiles
+switch back to shared access so games can read the controller directly.
+If access is shared and input doubles, quit native Steam.
 
 ## Out of the box
 
