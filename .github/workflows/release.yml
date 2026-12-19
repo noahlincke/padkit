@@ -99,6 +99,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
       - run: cd dist && sha256sum * | tee SHA256SUMS
+      # The Homebrew cask and Scoop manifest for this release, ready to copy to
+      # the tap and the bucket.
+      - run: scripts/package-manifests.sh
       # Proof, signed by GitHub, that these files came from this workflow and
       # commit: gh attestation verify FILE --repo OWNER/padkit
       - if: ${{ !github.event.repository.private }}

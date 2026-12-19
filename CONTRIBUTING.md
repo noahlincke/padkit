@@ -78,6 +78,11 @@ Linux, `strace -f -e status=failed padkit agent` shows the same.
 2. Push a tag: `git tag v1.2.3 && git push origin v1.2.3`.
 3. The [release workflow](.github/workflows/release.yml) drafts a release with
    every download. Try them, then publish it.
+4. The release also carries `padkit.rb` and `padkit.json`, filled in by
+   `scripts/package-manifests.sh`. Copy them to `Casks/padkit.rb` in
+   `noahlincke/homebrew-tap` and `bucket/padkit.json` in `noahlincke/scoop-bucket`:
+   `brew install noahlincke/tap/padkit`, `scoop bucket add padkit
+   https://github.com/noahlincke/scoop-bucket` then `scoop install padkit`.
 
 The Mac app opens without warnings only if it is notarized, which takes a paid
 Apple Developer account and five repository secrets:
