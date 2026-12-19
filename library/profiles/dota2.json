@@ -15,10 +15,12 @@
     "System", "App switcher",
     {
       "name": "Items", "hold": "R4",
+      "note": "Hold R4 and press X Y A B LB RB for item slots Z X C V B N.",
       "map": { "X": "Z", "Y": "X", "A": "C", "B": "V", "LB": "B", "RB": "N" }
     },
     {
       "name": "Level up", "hold": "L4",
+      "note": "Hold L4 and press X Y B RB (or LB) to level up Q W E R (or D); A is Enter, View is F11.",
       "map": { "A": "Enter", "X": "Ctrl+Q", "Y": "Ctrl+W", "B": "Ctrl+E", "RB": "Ctrl+R", "LB": "Ctrl+D", "View": "F11" }
     }
   ]
