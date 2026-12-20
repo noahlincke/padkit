@@ -4,6 +4,8 @@ Installs padkit on Windows for this user, or takes it back out. Safe to rerun.
 
   install-windows.ps1              build (or use the release next to this), install, start
   install-windows.ps1 -NoBuild     install the target\release already built
+  install-windows.ps1 -InPlace     start the release where it is, no copy: for
+                                   package managers, and what 'padkit start' runs
   install-windows.ps1 -Uninstall   stop padkit and remove it; your layout stays
 
 What it changes:
@@ -17,7 +19,7 @@ What it changes:
 The firewall and HidHide steps need administrator rights: one prompt, and
 only when something there still needs changing.
 #>
-param([switch]$Uninstall, [switch]$NoBuild)
+param([switch]$Uninstall, [switch]$NoBuild, [switch]$InPlace)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -25,6 +27,10 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $release = Test-Path (Join-Path $here 'padkit.exe')
 $bin = Join-Path $env:LOCALAPPDATA 'padkit\bin'
+if ($InPlace) {
+    if (-not $release) { throw '-InPlace needs padkit.exe next to this script' }
+    $bin = $here
+}
 $exe = Join-Path $bin 'padkit.exe'
 $appExe = Join-Path $bin 'padkit-app.exe'
 $logFile = Join-Path $env:LOCALAPPDATA 'padkit\padkit.log'
@@ -89,7 +95,8 @@ if ($Uninstall) {
     if (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) { $admin += "Remove-NetFirewallRule -DisplayName '$rule'" }
     if (Test-Path $hidhide) { foreach ($e in $exe, $appExe) { if (Test-HidHideRegistered $e) { $admin += "& '$hidhide' --app-unreg '$e'" } } }
     Invoke-Elevated $admin
-    Remove-Item -Recurse -Force $bin -ErrorAction SilentlyContinue
+    # In place, the files belong to whatever put them there.
+    if (-not $InPlace) { Remove-Item -Recurse -Force $bin -ErrorAction SilentlyContinue }
     "padkit is removed. Your layout is still at $layout."
     return
 }
@@ -115,8 +122,8 @@ foreach ($f in $files) { if (-not (Test-Path $f)) { throw "missing $f" } }
 
 # The running agent holds its program open.
 Stop-Padkit
-$null = New-Item -ItemType Directory -Force $bin
-Copy-Item $files $bin -Force
+$null = New-Item -ItemType Directory -Force $bin, (Split-Path -Parent $logFile)
+if (-not $InPlace) { Copy-Item $files $bin -Force }
 # A downloaded release carries a mark that makes Windows ask about every start.
 Get-ChildItem $bin | Unblock-File
 

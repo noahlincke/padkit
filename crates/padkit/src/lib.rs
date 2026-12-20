@@ -105,7 +105,7 @@ pub fn main() {
             agent::Agent::new(layout, log_file, dry_run).run()
         }
         "app" => open_app(layout).inspect_err(|e| ui::complain(e)),
-        "start" => platform::start_agent(),
+        "start" => platform::start_or_install(),
         "stop" => {
             let gone = control::ask("quit").is_ok();
             platform::stop_agent().or(if gone { Ok(()) } else { Err(control::NOT_RUNNING.into()) })

@@ -445,7 +445,7 @@ fn describe_command(args: &[String], name: Option<String>) -> AppInfo {
 
 // ── The backend ─────────────────────────────────────────────────────────
 
-const UINPUT_NEED: &str = "padkit can't open /dev/uinput, which it makes its keyboard, mouse and pad with: run scripts/install-linux.sh, then log in again";
+const UINPUT_NEED: &str = "padkit can't open /dev/uinput, which it makes its keyboard, mouse and pad with: install the padkit package or run install-linux.sh, then log in again";
 
 pub fn diagnostics() -> Vec<String> {
     match OpenOptions::new().write(true).open("/dev/uinput") {

@@ -80,7 +80,14 @@ padkit picks the controller up again by itself, however it connects.
 
 ## Install
 
-Downloads are on the [releases page](../../releases).
+Downloads are on the [releases page](../../releases). Package managers keep it
+up to date; padkit itself never checks.
+
+| | |
+|---|---|
+| macOS | `brew install noahlincke/tap/padkit` |
+| Windows | `scoop bucket add padkit https://github.com/noahlincke/scoop-bucket`, then `scoop install padkit` |
+| Ubuntu, Debian | the `.deb`: `sudo apt install ./padkit_*.deb` |
 
 **macOS 13 or later.** Open the `.dmg`, drag padkit to Applications and open it
 from there. It asks for two permissions, one after the other, and seals itself
@@ -109,8 +116,13 @@ notarized: allow it under System Settings → Privacy & Security, or build it.
 prompt adds the firewall rules that block padkit's network. The virtual pad
 needs [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).
 
-**Linux** with systemd. Unpack it and run `./install-linux.sh`. It asks for sudo
-once, for the udev rules that let you use your controller and `/dev/uinput`.
+**Linux** with systemd. The `.deb` brings the udev rules that let you use your
+controller and `/dev/uinput`; then open padkit from your menu, or run
+`padkit start`. Elsewhere, unpack the `.tar.gz` and run `./install-linux.sh`,
+which asks for sudo once for the same rules.
+
+Wherever padkit came from, `padkit start` runs it now and at every login, and
+sets that up first if nothing has.
 
 **From source**, on any of them: [Rust](https://rustup.rs), then
 `scripts/install-macos.sh`, `scripts\install-windows.ps1` or
