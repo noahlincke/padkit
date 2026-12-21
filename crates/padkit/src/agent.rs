@@ -38,6 +38,7 @@ pub struct Agent {
     last_digital: Controls,
     last_live: Live,
     last_summary: Summary,
+    next_summary: Instant,
     events_per_second: u64,
     power: Power,
     last_scroll: f64,
@@ -99,6 +100,7 @@ impl Agent {
             last_digital: Controls::default(),
             last_live: Live::default(),
             last_summary: Summary::default(),
+            next_summary: Instant::now(),
             events_per_second: 0,
             power: Power::default(),
             last_scroll: f64::NEG_INFINITY,
@@ -115,8 +117,19 @@ impl Agent {
             control::serve().map_err(|e| format!("control channel: {e} (is another agent running?)"))?;
         let msg = self.reload();
         log(&msg);
-        // Before the controller opens, unless the system still has to ask for
-        // permissions, whose dialogs a sealed process may not get.
+        // Permission prompts need access to system services. Keep status and
+        // quit responsive, but leave SDL closed until the sandbox is active.
+        while self.backend.permissions_pending() {
+            if let Ok(req) = requests.recv_timeout(Duration::from_millis(200)) {
+                if self.command(req) {
+                    self.shutdown();
+                    return Ok(());
+                }
+            }
+            if !self.watchers.is_empty() {
+                self.tell_watchers(&InputFrame::default());
+            }
+        }
         self.seal()?;
         #[cfg(target_os = "macos")]
         let mut capture = self.should_capture();
@@ -170,7 +183,6 @@ impl Agent {
                 self.events_per_second =
                     ((self.input.events - n) as f64 / now.duration_since(t).as_secs_f64()) as u64;
                 events_at = (now, self.input.events);
-                self.seal()?;
             }
             if now >= next_front {
                 next_front = now + Duration::from_millis(100);
@@ -211,12 +223,8 @@ impl Agent {
         }
     }
 
-    /// Gives up the network, other programs and the user's files. padkit does
-    /// not run without it.
+    /// Apply process restrictions before opening the controller.
     fn seal(&mut self) -> Result<(), String> {
-        if self.sealed || self.backend.permissions_pending() {
-            return Ok(());
-        }
         let log_file: Vec<&std::path::Path> = self.log_file.iter().map(|p| p.as_path()).collect();
         platform::seal::seal(platform::seal::Role::Agent, &[&self.path], &log_file)
             .map_err(|e| format!("cannot seal padkit off from the network: {e}"))?;
@@ -344,10 +352,16 @@ impl Agent {
             lines.push(serde_json::json!({ "live": live.json() }).to_string());
             self.last_live = live;
         }
-        let summary = self.summary();
-        if summary != self.last_summary {
-            lines.push(serde_json::json!({ "state": summary.json() }).to_string());
-            self.last_summary = summary;
+        // Checking permissions and firewall rules can involve many system calls.
+        // Changes to the buttons and sticks still go out on every frame.
+        let now = Instant::now();
+        if now >= self.next_summary {
+            self.next_summary = now + Duration::from_millis(250);
+            let summary = self.summary();
+            if summary != self.last_summary {
+                lines.push(serde_json::json!({ "state": summary.json() }).to_string());
+                self.last_summary = summary;
+            }
         }
         self.watchers.retain(|w| lines.iter().all(|l| w.send(l.clone()).is_ok()));
     }
@@ -563,6 +577,7 @@ impl Agent {
 
     fn summary(&self) -> Summary {
         let p = self.profile();
+        let needs = self.backend.needs();
         Summary {
             layout: self.path.display().to_string(),
             layout_error: self.load_error.clone(),
@@ -571,8 +586,9 @@ impl Agent {
             why: self.reason(),
             pinned: self.pinned.is_some(),
             suggested: p.is_some_and(|p| p.suggested),
-            sealed: self.sealed,
-            needs: self.backend.needs(),
+            // Windows enforces network restrictions outside the process.
+            sealed: self.sealed && (!cfg!(windows) || needs.is_empty()),
+            needs,
             warnings: self.warnings(),
             recent: self.recent.clone(),
         }

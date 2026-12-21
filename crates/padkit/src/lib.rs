@@ -57,8 +57,8 @@ const USAGE: &str = "padkit: your controller on macOS, Windows and Linux, from o
   padkit show [PROFILE] [--layout FILE]   what a profile, or a game padkit knows, does
   padkit apply FILE|- [--dry-run]   fold part of a layout into yours; twice is the same as once
   padkit guide                      how to set padkit up, for agents and people
-  padkit new-layout [--layout FILE] write the starting layout, if there is none yet
-  padkit start | stop               run the mapper now and at every login, or no longer
+  padkit new-layout [--layout FILE] create the default layout if missing
+  padkit start | stop               enable or disable the mapper and login startup
   padkit devices                    the controllers padkit can see
 
   talking to the running agent:
@@ -105,7 +105,7 @@ pub fn main() {
             agent::Agent::new(layout, log_file, dry_run).run()
         }
         "app" => open_app(layout).inspect_err(|e| ui::complain(e)),
-        "start" => platform::start_or_install(),
+        "start" => ensure_layout(&layout).and_then(|()| platform::start_or_install()),
         "stop" => {
             let gone = control::ask("quit").is_ok();
             platform::stop_agent().or(if gone { Ok(()) } else { Err(control::NOT_RUNNING.into()) })
@@ -208,13 +208,19 @@ fn apply(path: &Path, from: Option<&str>, dry_run: bool) -> Result<(), String> {
 /// What a new user starts with: a desktop profile and one for games.
 pub const STARTING_LAYOUT: &str = include_str!("../../../layouts/default.json");
 
-fn new_layout(path: &Path) -> Result<(), String> {
-    if path.symlink_metadata().is_ok() {
-        return Err(format!("{} is already there", path.display()));
+fn ensure_layout(path: &Path) -> Result<(), String> {
+    match path.try_exists() {
+        Ok(true) if path.is_file() => Ok(()),
+        Ok(true) => Err(format!("{} is not a file", path.display())),
+        Ok(false) => new_layout(path),
+        Err(e) => Err(format!("{}: {e}", path.display())),
     }
+}
+
+fn new_layout(path: &Path) -> Result<(), String> {
     let write = || {
         std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
-        std::fs::write(path, STARTING_LAYOUT)
+        std::fs::File::create_new(path)?.write_all(STARTING_LAYOUT.as_bytes())
     };
     write().map_err(|e| format!("{}: {e}", path.display()))?;
     println!("wrote {}", path.display());
@@ -251,9 +257,7 @@ fn check(path: &Path) -> Result<(), String> {
 /// The app. Before it seals itself it makes sure there is a layout to show
 /// and an agent doing the work.
 fn open_app(layout: PathBuf) -> Result<(), String> {
-    if layout.symlink_metadata().is_err() {
-        new_layout(&layout)?;
-    }
+    ensure_layout(&layout)?;
     if control::ask("ping").is_err() {
         if let Err(e) = platform::start_agent() {
             eprintln!("{e}");
@@ -270,5 +274,28 @@ pub fn app_main() {
     if let Err(e) = open_app(paths::layout()) {
         ui::complain(&e);
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_start_creates_a_valid_layout_and_preserves_user_edits() {
+        let dir = std::env::temp_dir().join(format!("padkit-first-start-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join(".config/padkit/layout.json");
+        ensure_layout(&path).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), STARTING_LAYOUT);
+        for platform in Platform::ALL {
+            Layout::load(&path, platform).unwrap();
+        }
+        std::fs::write(&path, "my edits").unwrap();
+        ensure_layout(&path).unwrap();
+        assert!(new_layout(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "my edits");
+        assert!(ensure_layout(&dir).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

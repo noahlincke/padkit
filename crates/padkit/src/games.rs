@@ -37,6 +37,9 @@ fn steam_roots() -> Vec<PathBuf> {
             );
         }
         v.push(h.join(".wine").join(inside));
+        if let Some(prefix) = std::env::var_os("WINEPREFIX").map(PathBuf::from).filter(|p| p.is_absolute()) {
+            v.push(prefix.join(inside));
+        }
     } else if cfg!(windows) {
         for var in ["ProgramFiles(x86)", "ProgramFiles"] {
             v.extend(std::env::var_os(var).map(|p| PathBuf::from(p).join("Steam")));

@@ -83,13 +83,31 @@ fn state(app: &App, ui: &mut Ui) {
                     ),
                     None => item(FAINT, "No controller", "Turn it on or plug it in."),
                 }
-                if a.sealed {
-                    item(GOOD, "Sealed", "The system itself refuses padkit the network and other programs. \"padkit verify\" in a terminal asks it.");
+                if cfg!(windows) {
+                    if a.sealed {
+                        item(
+                            GOOD,
+                            "Windows Firewall",
+                            "Block rules found for the agent. Run padkit verify to check.",
+                        );
+                    } else {
+                        item(
+                            WARN,
+                            "Network block unconfirmed",
+                            "Check Windows Firewall and run padkit verify.",
+                        );
+                    }
+                } else if a.sealed {
+                    item(
+                        GOOD,
+                        "Sealed",
+                        "The system blocks network access and child processes. Run padkit verify to check.",
+                    );
                 } else {
                     item(
                         WARN,
-                        "Not sealed yet",
-                        "padkit gives up the network as soon as it has the permissions below.",
+                        "Waiting for permissions",
+                        "Controller input starts after the agent applies its sandbox.",
                     );
                 }
                 for n in &a.needs {

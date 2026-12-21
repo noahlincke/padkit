@@ -1092,8 +1092,7 @@ impl Mac {
                 if !first {
                     crate::log(&permission_summary());
                 }
-                // SDL does not retry a controller it could not open; under
-                // launchd, exiting non-zero gets us restarted with the grant.
+                // Restart the LaunchAgent so macOS applies the grant to a fresh process.
                 if self.asked_input_monitoring && std::env::var("XPC_SERVICE_NAME").as_deref() == Ok(LABEL) {
                     crate::log("Input Monitoring granted; restarting to open the controller");
                     std::process::exit(75);
@@ -1185,7 +1184,6 @@ impl Backend for Mac {
     }
 
     fn front_app(&mut self) -> Option<AppInfo> {
-        self.ask_permissions();
         autoreleasepool(|_| unsafe {
             let app = front_app_object()?;
             let pid: i32 = msg_send![&*app, processIdentifier];
@@ -1254,8 +1252,9 @@ impl Backend for Mac {
         is_entitled().then_some((xbox::VENDOR_ID as u16, xbox::PRODUCT_ID as u16))
     }
 
-    fn permissions_pending(&self) -> bool {
-        !accessibility() || !input_monitoring()
+    fn permissions_pending(&mut self) -> bool {
+        self.ask_permissions();
+        self.live && matches!(self.perm_step, 0 | 1)
     }
 
     fn needs(&self) -> Vec<String> {

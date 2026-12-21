@@ -145,8 +145,8 @@ impl Reg {
     /// Every text value.
     fn texts(&self) -> Vec<String> {
         let mut out = vec![];
+        let (mut name, mut data) = ([0u16; 512], vec![0u16; 16384]);
         for i in 0.. {
-            let (mut name, mut data) = ([0u16; 512], vec![0u16; 16384]);
             let (mut n, mut bytes, mut ty) = (name.len() as u32, (data.len() * 2) as u32, 0u32);
             let r = unsafe {
                 RegEnumValueW(

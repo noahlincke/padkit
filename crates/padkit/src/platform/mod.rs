@@ -20,8 +20,8 @@ pub trait Backend {
     }
     /// The game's latest rumble for the real controller: (low, high, ms).
     fn rumble(&mut self) -> Option<(u16, u16, u32)>;
-    /// Whether the system still has to grant something. The seal waits for it.
-    fn permissions_pending(&self) -> bool {
+    /// Request any missing permissions and report whether startup must wait.
+    fn permissions_pending(&mut self) -> bool {
         false
     }
     /// What the user still has to do, in words.
