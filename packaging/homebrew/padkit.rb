@@ -30,7 +30,7 @@ cask "padkit" do
   ]
 
   caveats <<~EOS
-    Open padkit once: it starts at every login from then on, and asks for
-    Input Monitoring and Accessibility. `padkit guide` explains the layout.
+    Open padkit to enable login startup. Grant Input Monitoring and permission
+    to control your Mac. Run `padkit status` for the System Settings pane.
   EOS
 end

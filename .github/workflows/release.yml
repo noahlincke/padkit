@@ -48,6 +48,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
           who="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application.*\)"/\1/p' | head -1)"
+          test -n "$who" || { echo "::error::No valid Developer ID Application identity"; exit 1; }
           echo "MACOS_SIGN_IDENTITY=$who" >> "$GITHUB_ENV"
           if [ -n "$KEY" ]; then
             printf '%s' "$KEY" > "$RUNNER_TEMP/notary.p8"
@@ -98,14 +99,26 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { path: dist, merge-multiple: true }
-      - run: cd dist && sha256sum * | tee SHA256SUMS
+      - name: Check the release tag and downloads
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test "$GITHUB_REF_NAME" = "v$version"
+          cd dist
+          files=(padkit-"$version"-{macos.dmg,windows.zip,linux-{x86_64,aarch64}.tar.gz} padkit_"${version}"_{amd64,arm64}.deb)
+          for file in "${files[@]}"; do
+            test -s "$file" || { echo "Missing $file" >&2; exit 1; }
+          done
+          downloads=(*)
+          test "${#downloads[@]}" -eq "${#files[@]}" || { echo "Unexpected files in dist" >&2; exit 1; }
+          sha256sum "${files[@]}" > SHA256SUMS
       # The Homebrew cask and Scoop manifest for this release, ready to copy to
       # the tap and the bucket.
       - run: scripts/package-manifests.sh
+      - run: cd dist && sha256sum padkit.rb padkit.json >> SHA256SUMS
       # Proof, signed by GitHub, that these files came from this workflow and
       # commit: gh attestation verify FILE --repo OWNER/padkit
       - if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v4
         with: { subject-path: "dist/*" }
       - env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --generate-notes --title "padkit ${GITHUB_REF_NAME#v}"
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --draft --generate-notes --title "padkit ${GITHUB_REF_NAME#v}"

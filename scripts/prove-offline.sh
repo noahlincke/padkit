@@ -36,9 +36,20 @@ wasm-bindgen-shared winapi winapi-i686-pc-windows-gnu winapi-x86_64-pc-windows-g
 windows-targets windows_aarch64_gnullvm windows_aarch64_msvc windows_i686_gnu windows_i686_gnullvm
 windows_i686_msvc windows_x86_64_gnu windows_x86_64_gnullvm windows_x86_64_msvc x11rb x11rb-protocol yoke
 yoke-derive zerocopy zerocopy-derive zerofrom zerofrom-derive zmij"
-crates="$(cd "$repo" && cargo tree --locked -e normal,build --target all --prefix none | awk 'NF {print $1}' | sort -u)"
-extra="$(comm -23 <(echo "$crates") <(tr ' ' '\n' <<<"$reviewed" | sort -u))"
-if [ -z "$extra" ]; then ok "every dependency is on the reviewed list"; else bad "unreviewed dependencies: $(xargs <<<"$extra")"; fi
+# Only build.rs uses these to describe the sources of a build. A change
+# that links any of them into the mapper needs its own review.
+fingerprint="block-buffer const-oid cpufeatures crypto-common digest hybrid-array sha2 typenum"
+for edges in normal normal,build; do
+  allowed="$reviewed"
+  if [ "$edges" = normal,build ]; then allowed="$allowed $fingerprint"; fi
+  crates="$(cd "$repo" && cargo tree --locked -e "$edges" --target all --prefix none | awk 'NF {print $1}' | sort -u)"
+  extra="$(comm -23 <(echo "$crates") <(tr ' ' '\n' <<<"$allowed" | sort -u))"
+  if [ -z "$extra" ]; then
+    ok "dependencies ($edges) match the reviewed list"
+  else
+    bad "unreviewed dependencies ($edges): $(xargs <<<"$extra")"
+  fi
+done
 
 if [ "$mode" = "--build-only" ]; then
   bins=("$repo/target/release/padkit" "$(echo "$repo"/vendor/sdl3-*/*/libSDL3.*[b0])")
