@@ -58,6 +58,11 @@ Anything can have a `"note"`, which the app shows.
 | `null` | nothing, not even what a layer below does |
 | `{ "mac": "Cmd", "other": "Alt" }` | by system: `mac`, `windows`, `linux`, `other` |
 
+`Keyboard` opens the Accessibility Shortcut on macOS. Select only Accessibility
+Keyboard under System Settings → Accessibility → Shortcut to toggle the
+on-screen keyboard directly. Windows uses Win+Ctrl+O. Linux has no binding for
+this action.
+
 A whole stick or pad takes `Pointer`, `Scroll`, `ScrollVertical`,
 `Xbox.LeftStick` or `Xbox.RightStick`. A stick or the D-pad also takes
 `Arrows`, `WASD` or `Xbox.DPad`.
@@ -98,7 +103,7 @@ these for you.
 | `in` | only while that other layer is on |
 | `exclusive` | controls the layer leaves out do nothing, rather than their usual job |
 
-The newest layer decides. What it leaves out falls to the one below, then to the
+The last layer you activate takes priority. What it leaves out falls to the one below, then to the
 profile's map. A button held while the layers change stays silent until you let
 go, so a held trigger never turns into a click.
 
@@ -125,9 +130,9 @@ on a circle around the character, and presses.
 
 ## Settings
 
-For everything, under `"settings"` at the top, or for one profile.
+Set global defaults in the top-level `"settings"` object. A profile can override them in its own `"settings"` object.
 
-| Key | Usually | |
+| Key | Default | Effect |
 |---|---|---|
 | `pointerSpeed` | 1000 | pixels for a slow swipe across a pad |
 | `pointerAcceleration` | 1 | extra for a fast one |
@@ -143,7 +148,7 @@ For everything, under `"settings"` at the top, or for one profile.
 | `padClickHaptics` | true | pulse the clicked side for 16 ms after a pad mouse-down, unless game rumble is playing |
 | `idleMinutes` | 0 | 0 leaves shutdown to firmware; otherwise 1–120 idle minutes on a battery-powered 2026 Steam Controller. Input, reconnects and wake reset the timer. |
 | `layerHaptics`, `scrollHaptics` | false | optional light pulses for layer changes and scrolling. Clicks and game rumble take priority. |
-| `palmRejectMs` | 300 | after a thumb button or stick, how long a pad ignores a new touch; the starting Desktop profile sets 0 |
-| `virtualGamepad` | true | plug in a virtual Xbox pad |
+| `palmRejectMs` | 300 | after a thumb button or stick, how long a pad ignores a touch. The default Desktop profile sets 0 |
+| `virtualGamepad` | true | request a virtual Xbox pad where the platform supports one |
 | `suggestions` | true | use the library |
 | `tickHz` | 250 | reads a second; needs a restart |

@@ -1,72 +1,33 @@
-# Privacy
+# Privacy and system permissions
 
-A controller mapper presses keys and moves the mouse, and the permissions for
-that could also be used to record what you type and send it somewhere. padkit
-can't send anything, and you don't have to take its word for that.
+padkit reads controller input and sends keys, pointer movements and gamepad events to other apps. It needs no account and has no telemetry, crash uploads or update checks. It does not request Full Disk Access, Screen Recording, location, microphone or camera access.
 
-macOS 27.3 and later say so when you grant it: an app with "System & App
-Protection Override" could "Read, Change, Delete, and Export All Your Data". That
-is what the permission allows. This page is what stops the export.
+The background agent reads the controller. The editor reads the installed game lists and writes the layout file. The list of detected apps stays in memory. A profile you save can contain an app name or path. Review your layout, diagnostics and logs before sharing them.
 
-It has no accounts, telemetry, crash reports or update checks, and no code that
-uses the network. It never asks for Full Disk Access, Screen Recording, your
-location, the microphone or the camera. That is a promise; the rest of this page
-is what holds it to that.
+## What the operating system enforces
 
-## The seal
+| Platform | Network and processes | File access |
+| --- | --- | --- |
+| [macOS](crates/padkit/src/platform/seal_macos.rs) | The sandbox blocks network connections and child processes. An allowlist limits access to system services. | Sandbox rules allow the files and system resources each process needs. |
+| [Linux](crates/padkit/src/platform/seal_linux.rs) | Seccomp restricts sockets and process execution. The editor can use local sockets for the display and agent. | Landlock limits file access on supported kernels. |
+| [Windows](crates/padkit/src/platform/seal_windows.rs) | The installer adds inbound and outbound Windows Firewall rules. A separate process policy blocks child processes. | The program retains the file access of the signed-in user. |
 
-Before it opens your controller, padkit asks the system to take abilities away
-from it, in a way that can't be undone until it quits. If that fails, it doesn't
-run. The app that edits layouts is a separate program and seals itself the same
-way.
+On macOS, the agent needs permission to post input and to read the controller. Apple gives these permissions broad capabilities. During setup the agent waits for the grants, applies its sandbox and then opens the controller. Check the [permission names for your OS](README.md#mac-permissions).
 
-| It can no longer | macOS | Linux | Windows |
-|---|---|---|---|
-| connect to, or be reached from, any network | sandbox | seccomp | Firewall rules |
-| have a system service download or look up names for it | sandbox: only the services on a short list | seccomp: no new connections* | not covered |
-| start another program | sandbox | seccomp | process policy |
-| read your files, apart from its own and the layout | sandbox | Landlock | not covered |
-| write anywhere but its own folder and log | sandbox | Landlock | not covered |
+On Linux, the installer grants access to controller devices and `/dev/uinput`. Landlock requires Linux 5.13 or later. The network restrictions operate independently of Landlock.
 
-- **macOS.** While macOS is still asking you for the permissions, padkit isn't
-  sealed yet, and `padkit status` says so. It seals itself once it has them.
-- **\* Linux.** The agent can make no new connections of any kind. The app still
-  can to programs on this computer, since drawing a window and talking to the
-  agent need it, but not to the network. Landlock needs kernel 5.13 or later; the network part works on any.
-- **Windows.** Only an administrator can block a program's network, so the
-  installer does it with rules anyone can see under Windows Defender Firewall
-  (`padkit: no network`). They don't cover connections that stay inside this
-  computer. Windows gives an ordinary program no way to give up
-  reading files.
+On Windows, the firewall rules need administrator approval and apply to the installed executable paths. Moving an executable or skipping installation can leave it without a network block. The child-process policy alone cannot restrict network access. Local connections and files have separate protections.
 
-The app may write to the layout's folder, since it edits the layout, and reads
-the lists of installed games that Steam and the system keep. What it finds isn't
-saved or passed on.
+## Verify an installation
 
-The code: [macOS](crates/padkit/src/platform/seal_macos.rs),
-[Linux](crates/padkit/src/platform/seal_linux.rs),
-[Windows](crates/padkit/src/platform/seal_windows.rs).
+Run `padkit status` to identify missing permissions. Run `padkit verify` to check restrictions on the running agent. On Windows, the check inspects the firewall configuration and the process policy. It cannot verify every possible route through a managed network.
 
-## Check it yourself
+From a source checkout, use [the verification script](scripts/prove-offline.sh) or its [Windows equivalent](scripts/prove-offline.ps1) to inspect binary imports and the installed agent. The macOS and Linux script also checks dependencies for all target platforms. These checks cover specific APIs and policies. They cannot prove the absence of every possible data path.
 
-- `padkit verify` shows the system's own answers about the running agent.
-- `scripts/prove-offline.sh` (`.ps1` on Windows) doesn't ask padkit anything. It
-  asks the system, checks that neither the program nor SDL contains functions
-  that look up names, speak HTTP or record keys, and checks every dependency
-  against a reviewed list. A new one fails the build until someone reads it.
-- Tests open real connections before the seal and show them refused after it. CI
-  runs them on all three systems for every change.
-- Any firewall or monitor of yours, such as Little Snitch or `ss -p`, should
-  never see padkit.
+For downloads with a GitHub build attestation, run `gh attestation verify FILE --repo noahlincke/padkit`. This identifies the [build workflow](.github/workflows/release.yml) and source commit.
 
-## What this doesn't prove
+## Limits
 
-- **It still presses keys.** Malicious code in padkit could type into a browser
-  that does have the network. No seal prevents that; reading the source does.
-- **Where your copy came from.** Downloads are built by
-  [a public workflow](.github/workflows/release.yml), and
-  `gh attestation verify FILE --repo OWNER/padkit` shows which commit made one,
-  for releases that have an attestation. Or build it yourself.
-- **The Wine pad.** [`wine/sdl2-shim.c`](wine/sdl2-shim.c) runs inside Wine,
-  which has the network. padkit sends it the virtual pad's buttons, sticks and
-  triggers, and nothing else.
+- **Input can affect other apps.** A program with permission to type could enter text into a browser or another networked app. Review layouts before using them.
+- **The optional [Wine library](wine/sdl2-shim.c) runs inside Wine.** It receives virtual controller buttons, sticks and triggers. Wine and the game have their own network access.
+- **Build and installation tools are separate.** Package managers, source setup scripts and the optional library checker can contact external services to download dependencies or game metadata.

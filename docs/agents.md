@@ -24,20 +24,22 @@ the user's own changes are in there too.
 
 How `apply` folds it in:
 
-- Profiles and layers go by name: new ones are added, others keep what you leave
-  out.
+- Profiles and layers match by name. Missing names create entries. Fields you omit stay unchanged.
 - A `map` entry replaces that control's. In a map, `null` means the control does
   nothing. Anywhere else, `null` takes the field out.
 - `apps` and a profile's `layers` are added to. An app belongs to one profile, so
   it leaves the one it had.
 - Deleting a profile, or one app of several, is for the app or the file itself.
 
-A new profile has only the map you give it. For a game, start from
+Each profile starts with the map you give it. For a game, start from
 `"gamepad": true`, which passes every control on as an Xbox pad's, with the right
 pad as a mouse (`"RightPad": "Pointer"`, as in every profile padkit ships), and for
 anything else from the layers the default profile uses.
 
-Installing: the README says how. The scripts can run again at any time, and
-`--uninstall` takes everything back out but the layout. Leave `settings` alone
-unless asked, don't press keys to test while the user is working, and don't
-route anything through Steam Input: it and padkit would both act.
+Use the installation instructions for your distribution in the README. To
+remove a source install, pass `--uninstall` to the macOS or Linux script or
+`-Uninstall` to the Windows script. These scripts keep your layout.
+
+Leave `settings` alone unless asked. Avoid sending test input while the user
+works. Check for duplicate input if Steam Input is active. If the game needs
+Steam Input, run `padkit stop` and use `padkit start` to resume mapping.

@@ -1,235 +1,147 @@
 # padkit
 
-Your controller on macOS, Windows and Linux, from one layout file. padkit maps
-every button, stick, trigger, grip and trackpad to keys, the mouse, or a
-virtual Xbox pad, and switches layouts by itself when you switch games.
+Use a game controller as a mouse, keyboard or gamepad on macOS, Windows and Linux. Map a button in the app, then switch games. padkit picks the layout for the app in front.
 
-![The app: a DualSense with what each control does](docs/images/app.png)
+[Download padkit](https://github.com/noahlincke/padkit/releases) · [Install](#install) · [Set up a Steam Controller](#steam-controller-2026) · [Edit a layout](docs/layout.md) · [Privacy](PRIVACY.md)
 
-- **See it, click it, change it.** The app draws your controller with what
-  every control does. Click one, or press it, and pick something else.
-- **Knows your games.** It finds the games you have installed, and has
-  [layouts for more than 80](library/games.json) that apply by themselves:
-  strategy games that only know a mouse, MMOs, or a D-pad on the grips where
-  your thumb can't leave the stick.
-- **Layers.** Hold a button and every other button does something else.
-- **Your controller, all of it.** PlayStation, Xbox, Nintendo, Steam, 8BitDo and
-  [many more](#controllers), with their trackpads, paddles and extra buttons.
-- **It can't send anything anywhere.** A mapper needs permissions that could
-  record what you type. So before it reads a single button, padkit has the
-  system cut it off from the network for good. Check with `padkit verify`, or
-  without trusting padkit: [PRIVACY.md](PRIVACY.md).
-
-![Picking what X does](docs/images/editor.png)
-
-## Controllers
-
-One layout works on all of them: controls yours doesn't have are skipped. The
-app draws these as they are, with their own button names:
-
-| | | Beyond the usual buttons |
-|---|---|---|
-| **PlayStation** | DualSense, DualShock 4 | touchpad, as a trackpad |
-| | DualSense Edge | touchpad, two back buttons, two Fn buttons |
-| **Xbox** | Series X\|S, One | Share |
-| | Elite | four paddles* |
-| **Steam** | Steam Controller (2026) | two trackpads, four grips |
-| | Steam Controller (2015) | two trackpads, two grips |
-| | Steam Deck's own controls | two trackpads, four grips |
-| | HORIPad for Steam | four extra buttons |
-| **Nintendo** | Switch Pro Controller | Capture |
-| **8BitDo** | Ultimate 2, Pro 3 | four extra buttons |
-| | Ultimate 2C, Pro 2 | two extra buttons |
-| **Flydigi** | Vader, Apex | four back buttons |
-
-These work too, drawn as an Xbox or Switch pad: Joy-Cons, 8BitDo SN30 Pro,
-Stadia, Luna, NVIDIA Shield, and
-[hundreds more](https://github.com/libsdl-org/SDL/blob/main/src/joystick/controller_list.h)
-from Logitech, Razer, PowerA, PDP, Hori, Nacon and others. If yours isn't known,
-[adding it](CONTRIBUTING.md#add-a-controller) takes one line.
-
-![The same layout on a Steam Controller, DualSense, Xbox Elite and Switch Pro Controller](docs/images/controllers.png)
-
-Not yet:
-
-- **Xbox controllers on a cable, on a Mac**, and the Xbox 360's. macOS only hands
-  those out through a service padkit's seal shuts off. Bluetooth works.
-- **Switch 2 controllers.** They need a USB library padkit doesn't ship.
-
-padkit reads controllers with [SDL3](https://libsdl.org), as many games do, so
-this list is what SDL supports. By hand, so far, only the 2026 Steam Controller
-has been tried for long. [Tell us](../../issues) how yours does.
-
-### Steam Controller: off, Bluetooth and Puck
-
-**Guide + Y** turns it off at once, as in Steam. To switch how it connects, do
-that, then hold:
-
-| | 2 seconds | 5 seconds |
-|---|---|---|
-| **A + R1 + Steam** | Puck | |
-| **B + R1 + Steam** | Bluetooth | Bluetooth, pairing anew |
-
-L1 instead of R1 is a second slot of each, for another computer. By
-[Valve's list](https://help.steampowered.com/en/faqs/view/345E-F55E-E96C-E0CF), it
-only switches while turning on, so this can't be one step. The exception is the
-cable: hold Steam as you plug it in. Pairing with another Puck takes Steam, once.
-padkit picks the controller up again by itself, however it connects.
-
-\* Over Bluetooth on a Mac. Windows and Linux don't always pass them on.
+![A DualSense with each control labeled in the padkit editor](docs/images/app.png)
 
 ## Install
 
-Downloads are on the [releases page](../../releases). Package managers keep it
-up to date; padkit itself never checks.
+Choose the download for your computer. The version in each filename matches the release tag.
 
-| | |
-|---|---|
-| macOS | `brew install noahlincke/tap/padkit` |
-| Windows | `scoop bucket add padkit https://github.com/noahlincke/scoop-bucket`, then `scoop install padkit` |
-| Ubuntu, Debian | the `.deb`: `sudo apt install ./padkit_*.deb` |
+| System | Download | Setup |
+| --- | --- | --- |
+| macOS 13 or later, Apple silicon or Intel | `.dmg` | Drag padkit into Applications and open it there. [Grant both permissions](#mac-permissions). |
+| Windows 10 or later, x64 | `.zip` | Extract the entire archive and run `install.cmd`. The administrator prompt lets the installer add Windows Firewall rules. |
+| Ubuntu or Debian, x86-64 or ARM64 | `.deb` | From your download folder, run `sudo apt install ./padkit_*.deb` with only the matching package in that folder. Open padkit from the app menu. |
+| Other Linux systems with systemd | `.tar.gz` | Extract the archive and run `./install-linux.sh` inside it. The installer uses sudo for the device rules and `uinput`. |
 
-**macOS 13 or later.** Open the `.dmg`, drag padkit to Applications and open it
-from there. It asks for two permissions, one after the other, and seals itself
-once it has both:
+For source builds, follow the [build and install guide](CONTRIBUTING.md#build). To use an Xbox-compatible virtual controller, check the [platform requirements](#gamepad-output).
 
-1. To press keys and move the pointer. Apple keeps renaming this one:
+**Test the desktop layout.** Connect the controller and open padkit. Move the right stick or slide a thumb across the right trackpad. The pointer should move. In the editor, press a button to find it, then choose what it does. Hold a grip or Guide to see the controls on that layer.
 
-   | macOS | Under System Settings → Privacy & Security |
-   |---|---|
-   | 27.3 and later | **System & App Protection Override** |
-   | 27.0 to 27.2 | **Device Control and Data Access** |
-   | 26 and earlier | **Accessibility** |
+padkit runs a background mapper at login. Closing the editor leaves it active. Use `padkit stop` to stop mapping and disable login startup. Use `padkit start` to enable both.
 
-2. **Input Monitoring**, to read the controller.
+### Mac permissions
 
-From 27.3, macOS warns that an app with the first one could read and export
-everything on your Mac, and offers to limit it to apps you choose. padkit works
-in whichever app is in front, so it needs all of them. The warning is fair: it's
-what the permission allows, and why [padkit seals itself](PRIVACY.md). A count in
-the menu bar also shows when apps use it, padkit included.
+Open **System Settings → Privacy & Security**. Allow padkit to control the pointer and press keys, then enable **Input Monitoring** so it can read the controller. The name of the first permission depends on macOS.
 
-If macOS says it can't check the app, that release isn't
-notarized: allow it under System Settings → Privacy & Security, or build it.
+| macOS | Permission |
+| --- | --- |
+| 13–26 | Accessibility |
+| 27.0–27.2 | Device Control and Data Access |
+| 27.3 or later | System & App Protection Override |
 
-**Windows 10 or later.** Unzip it and run `install.cmd`. One administrator
-prompt adds the firewall rules that block padkit's network. The virtual pad
-needs [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).
+If you limit access to selected apps, padkit can control only those apps. Open padkit’s Settings to check which permissions it needs.
 
-**Linux** with systemd. The `.deb` brings the udev rules that let you use your
-controller and `/dev/uinput`; then open padkit from your menu, or run
-`padkit start`. Elsewhere, unpack the `.tar.gz` and run `./install-linux.sh`,
-which asks for sudo once for the same rules.
+### Steam Controller (2026)
 
-Wherever padkit came from, `padkit start` runs it now and at every login, and
-sets that up first if nothing has.
+1. Connect the controller over USB, Bluetooth or the Puck. For Bluetooth pairing, start with the controller off and hold **B + R1 + Steam** for five seconds. Select the controller in your computer’s Bluetooth settings.
+2. Open padkit. Check the controller name in Settings. On the desktop, the right pad moves the pointer and the left pad scrolls. Press or tap the right pad to click.
+3. Open a game. Check the selected profile in the editor. If one press gives two inputs, check for a second mapper such as Steam Input. For a game that depends on Steam Input, use `padkit stop` while playing.
 
-**From source**, on any of them: [Rust](https://rustup.rs), then
-`scripts/install-macos.sh`, `scripts\install-windows.ps1` or
-`scripts/install-linux.sh` (which needs
-[these packages](packaging/linux-build-packages.txt)). Each script says at its
-top exactly what it changes, and takes it all back with `--uninstall`
-(`-Uninstall` on Windows).
+Hold **Guide + Y** to turn off a wireless Steam Controller. To switch connections, start with the controller off.
 
-On macOS, `padkit status` shows whether the 2026 Steam Controller over
-Bluetooth is exclusive to padkit. Desktop and Wine profiles request exclusive
-access to prevent duplicate Steam Input. Native `gamepad: true` profiles
-switch back to shared access so games can read the controller directly.
-If access is shared and input doubles, quit native Steam.
+| Hold for two seconds | Connection |
+| --- | --- |
+| A + R1 + Steam | Puck |
+| B + R1 + Steam | Bluetooth |
 
-## Out of the box
+Use L1 in place of R1 for a second slot. For a wired connection, hold Steam as you plug in the cable. Use Steam to pair a different Puck. See [Valve’s connection guide](https://help.steampowered.com/en/faqs/view/345E-F55E-E96C-E0CF).
 
-| | In apps | In games |
-|---|---|---|
-| Sticks | left scrolls, right moves the pointer | an Xbox pad's |
-| Triggers | left and right click | an Xbox pad's |
-| A B X Y | Enter, Esc, Backspace, Space | an Xbox pad's |
-| D-pad, bumpers | arrows, previous and next tab | an Xbox pad's |
-| Right trackpad, or a PlayStation touchpad | moves the pointer; tap or press to click | the same |
-| Left trackpad | scrolls | the same |
-| Hold L4 / R4, if it has them | copy, paste, undo, tabs / the number keys | the same, or what the game's layout says |
-| Hold Guide | clicks, media, windows; RB and LB switch apps | the same |
-| Guide + Y | turns a Steam Controller off | the same |
-| Tap Guide | the on-screen keyboard | the Xbox button |
+On macOS, `padkit status` reports whether the Bluetooth connection is exclusive. Desktop and Wine profiles request exclusive access to prevent duplicate input. Native gamepad profiles share the controller with games. You can adjust trackpad pressure, haptics and idle power in [Settings](docs/layout.md#settings).
 
-Change it in the app or in `~/.config/padkit/layout.json`, which looks like
-this and reloads when you save it:
+## Layouts
+
+![Choosing an action for the X button](docs/images/editor.png)
+
+The editor and the background mapper share `~/.config/padkit/layout.json`. Save a change in either the app or a text editor and the mapper reloads it. If a change is invalid, the mapper keeps the last working layout. `padkit check` explains the problem.
+
+| Control | Desktop | Default game profile |
+| --- | --- | --- |
+| Left and right sticks | Scroll and move the pointer | Xbox sticks |
+| Left and right triggers | Left and right click | Xbox triggers |
+| A, B, X, Y | Enter, Escape, Backspace, Space | Xbox face buttons |
+| D-pad and bumpers | Arrows and tab switching | Xbox D-pad and bumpers |
+| Right trackpad or PlayStation touchpad | Move the pointer, tap or press to click | Same |
+| Left trackpad | Scroll | Same |
+| Hold L4 or R4 | Editing shortcuts or number keys | Same unless the layout overrides them |
+| Hold Guide | Mouse buttons, media and window controls | Same |
+| Tap Guide | Accessibility Shortcut on macOS, on-screen keyboard on Windows, unassigned on Linux | Xbox button |
+
+Your app-specific mappings take priority over the [game library](docs/library.md). The library includes suggested layouts for strategy games, MMOs and other games that use a keyboard and mouse. Check them against your in-game bindings. Set `"suggestions": false` in `settings` to turn off automatic library profiles. You can copy a layout into your own file to customize it. Check the rules of online games before using a mapper.
+
+**Try a small change.** This example maps X to Copy in the Desktop profile. `Mod` means Command on macOS and Control on Windows and Linux. Save this as `change.json`.
 
 ```json
-{ "name": "Desktop", "apps": ["any app"],
-  "map": { "RightStick": "Pointer", "LeftStick": "Scroll", "A": "Enter", "X": "Mod+C" } }
+{ "profiles": [{ "name": "Desktop", "map": { "X": "Mod+C" } }] }
 ```
 
-[docs/layout.md](docs/layout.md) explains all of it. The file is the same on
-every system (`Mod` is Cmd on a Mac and Ctrl elsewhere), so it can live in your
-dotfiles. The library belongs to everyone:
-[adding a game](docs/library.md) takes a line.
-
-### Or have an agent do it
-
-`padkit guide` prints all an AI agent needs to know, and `padkit apply` takes
-the part of a layout it writes. It changes only what that part names, checks it
-for every system first, says what changed, and can run any number of times:
-
-```
-echo '{ "profiles": [{ "name": "Desktop", "map": { "X": "Mod+C" } }] }' | padkit apply -
+```sh
+padkit apply change.json --dry-run
+padkit apply change.json
 ```
 
-## Commands
+`apply` validates the result for all three systems and preserves unrelated mappings. To restore the default action, replace `Mod+C` with `Backspace` and apply the file again. See the [layout reference](docs/layout.md) or run `padkit guide` for editing instructions.
 
-```
-padkit                      open the app
-padkit start | stop         run it now and at every login, or no longer
-padkit status               what it sees and what is in the way
-padkit verify               ask the system what it may not do
-padkit check                find mistakes in the layout, for every system
-padkit apply FILE           fold part of a layout into yours
-padkit show [PROFILE|GAME]  what a profile does, as text
-padkit monitor              print what you press and what that does
-```
+## Controllers
 
-`padkit --help` lists the rest. On a Mac without the script, the program is
-`/Applications/padkit.app/Contents/MacOS/padkit`.
+padkit uses [SDL3](https://libsdl.org) to read controllers. A layout skips controls your device lacks. The following models have dedicated drawings. Hardware testing focuses on the 2026 Steam Controller. Features vary by operating system, firmware and connection.
 
-## The virtual Xbox pad
+| Family | Models | Extra controls |
+| --- | --- | --- |
+| PlayStation | DualSense, DualShock 4 | Touchpad |
+| PlayStation | DualSense Edge | Touchpad, two back buttons, two Fn buttons |
+| Xbox | Series X/S, One | Share on supported models |
+| Xbox | Elite | Four paddles over Bluetooth on macOS. Availability varies on Windows and Linux. |
+| Steam | Steam Controller (2026), Steam Deck | Two trackpads, four grips |
+| Steam | Steam Controller (2015) | Two trackpads, two grips |
+| Steam | HORIPad for Steam | Four extra buttons |
+| Nintendo | Switch Pro Controller | Capture |
+| 8BitDo | Ultimate 2, Pro 3 | Four extra buttons |
+| 8BitDo | Ultimate 2C, Pro 2 | Two extra buttons |
+| Flydigi | Vader, Apex | Four back buttons |
 
-| | How | Needs |
-|---|---|---|
-| Windows | ViGEm | [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) |
-| Linux | uinput, with rumble | the udev rule the installer adds |
-| macOS, Wine games | a small library inside the wrapper | `scripts/install-wine-pad.sh` |
-| macOS, everything | IOHIDUserDevice | an entitlement only Apple gives out, or SIP and AMFI off |
+![One layout on a Steam Controller, DualSense, Xbox Elite and Switch Pro Controller](docs/images/controllers.png)
 
-`scripts/install-wine-pad.sh [WRAPPER.app]` adds one file to a
-Sikarugir/Wineskin wrapper, built from [`wine/sdl2-shim.c`](wine/sdl2-shim.c),
-and `--uninstall` deletes it. Restart the wrapper after either.
+Other [SDL controllers](https://github.com/libsdl-org/SDL/blob/main/src/joystick/controller_list.h) use a generic drawing. If a control is missing, [add a mapping](CONTRIBUTING.md#add-a-controller) or [report the model, connection and OS](https://github.com/noahlincke/padkit/issues).
 
-## Known limits
+**Compatibility limits.** On macOS, use Bluetooth for Xbox controllers. The sandbox excludes the service needed for wired Xbox and Xbox 360 controllers. Switch 2 controllers require a USB library that padkit does not include. On Linux, app detection works through X11 and XWayland. Native Wayland windows use the default profile.
 
-- On Linux, padkit sees which app is in front through X11. Games run through
-  it, or through XWayland, as Steam's do. A native Wayland window can't be
-  told apart from any other, so it gets the default profile.
-- Some online games' anti-cheat forbids anything that presses keys for you,
-  and that can include a mapper. Check the game's rules first.
+## Gamepad output
 
-## How it works
+Windows needs [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) for virtual Xbox output. Linux uses `uinput` and supports rumble. On macOS, native games can read a shared physical controller. The Mac release does not create a system-wide virtual Xbox pad.
 
-```
-controller ─SDL3─▶ input ─▶ engine ─▶ keys, mouse, wheel, system actions
-                              ▲   └──▶ virtual Xbox pad
- layout.json, library ─▶ profile ◀─ the app in front
+### Wine games on macOS
+
+For a Windows game in a Sikarugir or Wineskin wrapper, padkit can supply a virtual Xbox controller through a small SDL2 library. Download the source archive for your padkit release and install Apple’s command line tools. Quit Steam and all games in the wrapper. From the extracted source folder, run
+
+```sh
+scripts/install-wine-pad.sh "/Applications/Steam (Windows).app"
 ```
 
-- [`crates/core`](crates/core) makes every decision and calls no system, so
-  its tests run anywhere: the layout, layers, trackpads, matching games.
-- [`crates/padkit`](crates/padkit) is the program: the agent that runs in the
-  background, and the app, which is a separate process that only edits a file.
-  What differs between systems is in `platform/`, next to each one's seal.
-- [`library`](library) holds the games and their profiles.
+Restart the wrapper and select a gamepad profile. To remove the library, quit the wrapper, run the same script with `--uninstall` before the path, and restart the wrapper. The [library](wine/sdl2-shim.c) runs inside Wine, outside padkit’s sandbox.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to add a controller, a game or
-code.
+**Troubleshooting a game launch?** [Winetaster](https://github.com/noahlincke/winetaster) checks a Steam game’s graphics requirements, observes a Wine launch and creates Finder shortcuts for Sikarugir. Both tools work independently. padkit never sends your controller data or layouts to Winetaster.
 
-## License
+## Commands and privacy
 
-[Apache-2.0](LICENSE). It ships SDL3 (zlib) and the Inter typeface (OFL).
+On a Mac installed from the disk image, use `/Applications/padkit.app/Contents/MacOS/padkit` for the commands below. On Windows, the installer puts `padkit.exe` in `%LOCALAPPDATA%\padkit\bin`.
+
+| Command | Purpose |
+| --- | --- |
+| `padkit` | Open the layout editor |
+| `padkit status` | Check the active controller, profile, foreground app and missing permissions |
+| `padkit verify` | Check OS restrictions on the running agent |
+| `padkit show [PROFILE\|GAME]` | Read a profile or library layout |
+| `padkit monitor` | See button presses and the resulting actions |
+| `padkit --help` | List commands |
+
+padkit has no accounts, telemetry or built-in update checks. The [privacy guide](PRIVACY.md) explains the OS protections and their limits.
+
+## Contribute
+
+[The core](crates/core) turns controller input and the active profile into actions. [The background agent](crates/padkit/src/agent.rs) applies them through the platform backend. The editor runs separately and saves changes to the layout file.
+
+[Contributing](CONTRIBUTING.md) · [Game library](library) · [Apache-2.0 license](LICENSE) · SDL3 (zlib) · Inter (OFL)

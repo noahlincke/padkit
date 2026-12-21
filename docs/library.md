@@ -6,8 +6,8 @@ profile applies by itself. In the app it shows up under Games, where you can
 copy it into your layout and change it. `"suggestions": false` turns all this
 off.
 
-The profiles are opinions, most of them first drafts that an AI wrote from the
-games' default keys. If you play one and know better, please say so.
+Most profiles use AI-generated suggestions based on each game’s default keys.
+Test the bindings in game and report any mismatch with the action you expected.
 
 ## Add a game
 
