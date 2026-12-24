@@ -73,6 +73,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'not sealed' }
           scripts/prove-offline.ps1
           scripts/install-windows.ps1 -Uninstall
+      - name: Verify the package manager install in a custom directory
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "Player's padkit"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item target/release/padkit.exe, target/release/padkit-app.exe, vendor/sdl3/SDL3-*/x86_64-w64-mingw32/bin/SDL3.dll, packaging/icons/padkit.ico, scripts/install-windows.ps1 $dir
+          $other = Join-Path $dir 'unrelated.txt'
+          Set-Content $other 'keep'
+          Set-Content $other -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
+          $installer = Join-Path $dir 'install-windows.ps1'
+          & $installer -InPlace
+          $exe = Join-Path $dir 'padkit.exe'
+          if (-not (Get-Process padkit -ErrorAction SilentlyContinue)) {
+            Start-Process $exe 'agent' -NoNewWindow
+            Start-Sleep 2
+          }
+          & $exe verify
+          if ($LASTEXITCODE -ne 0) { throw 'in-place installation not sealed' }
+          & $installer -InPlace -Uninstall
+          if (-not (Get-Content $other -Stream Zone.Identifier | Select-String 'ZoneId=3')) { throw 'unrelated file unblocked' }
+          if (-not (Test-Path $installer)) { throw 'package manager files removed' }
       - run: cargo clippy --locked --all-targets -- -D warnings
 
   macos:

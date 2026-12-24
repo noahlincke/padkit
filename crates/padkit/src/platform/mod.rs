@@ -86,50 +86,6 @@ pub fn start_agent() -> Result<(), String> {
     return run("systemctl", &[&["--user", "enable", "--now", "padkit"]]);
 }
 
-/// Starts the agent, and if nothing is set up to start it yet, sets it up
-/// with the installer beside this program: how files that a package manager
-/// only unpacked become an agent that starts at every login.
-pub fn start_or_install() -> Result<(), String> {
-    let started = start_agent();
-    #[cfg(not(target_os = "macos"))]
-    if started.is_err() {
-        if let Some(installed) = install_here() {
-            return installed;
-        }
-    }
-    started
-}
-
-/// Runs the installer that ships beside this program, if there is one. On
-/// Windows it starts padkit where it is; on Linux it copies it for this user.
-#[cfg(not(target_os = "macos"))]
-fn install_here() -> Option<Result<(), String>> {
-    let dir = std::env::current_exe().ok()?.canonicalize().ok()?.parent()?.to_path_buf();
-    #[cfg(windows)]
-    let (script, mut cmd) = {
-        let script = dir.join("install-windows.ps1");
-        let mut cmd = std::process::Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script).arg("-InPlace");
-        (script, cmd)
-    };
-    #[cfg(target_os = "linux")]
-    let (script, mut cmd) = {
-        let script = dir.join("install-linux.sh");
-        let mut cmd = std::process::Command::new("bash");
-        cmd.arg(&script);
-        (script, cmd)
-    };
-    if !script.is_file() {
-        return None;
-    }
-    println!("padkit isn't set up to start by itself yet: running {}", script.display());
-    Some(match cmd.status() {
-        Ok(s) if s.success() => Ok(()),
-        Ok(s) => Err(format!("{} failed ({s})", script.display())),
-        Err(e) => Err(format!("{}: {e}", script.display())),
-    })
-}
-
 /// Stops the agent for good, until `start_agent`.
 pub fn stop_agent() -> Result<(), String> {
     #[cfg(target_os = "macos")]

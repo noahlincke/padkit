@@ -23,6 +23,10 @@ For source builds, follow the [build and install guide](CONTRIBUTING.md#build). 
 
 padkit runs a background mapper at login. Closing the editor leaves it active. Use `padkit stop` to stop mapping and disable login startup. Use `padkit start` to enable both.
 
+### Remove padkit
+
+Run `padkit stop` before removing the app. On Windows, run `./install-windows.ps1 -Uninstall` in PowerShell from the extracted folder. For Scoop, use `scoop uninstall padkit`. On Linux, use `sudo apt remove padkit` for the Debian package or `./install-linux.sh --uninstall` for the archive. Stop the agent in each active user session before removing the Debian package. Log out and back in to clear existing device access. Your layout stays in your home folder.
+
 ### Mac permissions
 
 Open **System Settings → Privacy & Security**. Allow padkit to control the pointer and press keys, then enable **Input Monitoring** so it can read the controller. The name of the first permission depends on macOS.

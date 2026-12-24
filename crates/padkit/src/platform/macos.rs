@@ -1058,7 +1058,9 @@ impl Mac {
             0
         } else if !input_monitoring() {
             1
-        } else if !post_events() && !self.asked_input_monitoring {
+        } else if !post_events()
+            && !(self.asked_input_monitoring && std::env::var("XPC_SERVICE_NAME").as_deref() == Ok(LABEL))
+        {
             3
         } else {
             2
@@ -1254,7 +1256,7 @@ impl Backend for Mac {
 
     fn permissions_pending(&mut self) -> bool {
         self.ask_permissions();
-        self.live && matches!(self.perm_step, 0 | 1)
+        self.live && self.perm_step != 2
     }
 
     fn needs(&self) -> Vec<String> {

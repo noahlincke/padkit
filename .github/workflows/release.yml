@@ -84,6 +84,17 @@ jobs:
           key: sdl-${{ matrix.runner }}-${{ hashFiles('scripts/fetch-sdl3.sh') }}
       - uses: Swatinem/rust-cache@v2
       - run: scripts/package-linux.sh
+      - name: Test Debian package installation and removal
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          /usr/bin/padkit --help >/dev/null
+          grep -Fx "ExecStart=/usr/bin/padkit agent" /usr/lib/systemd/user/padkit.service
+          sudo apt-get remove -y padkit
+          test ! -e /usr/bin/padkit
+          test ! -e /usr/lib/udev/rules.d/60-padkit.rules
+          mkdir unpacked
+          tar -C unpacked -xzf dist/*.tar.gz
+          unpacked/*/padkit --help >/dev/null
       - uses: actions/upload-artifact@v7
         with: { name: "${{ matrix.runner }}", path: dist/*, if-no-files-found: error }
 
