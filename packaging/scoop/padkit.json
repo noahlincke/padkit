@@ -1,0 +1,29 @@
+{
+    "version": "@VERSION@",
+    "description": "Controller mapper: keys, mouse and gamepads per app, from one layout file",
+    "homepage": "https://github.com/noahlincke/padkit",
+    "license": "Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/noahlincke/padkit/releases/download/v@VERSION@/padkit-@VERSION@-windows.zip",
+            "hash": "@WINDOWS_SHA256@",
+            "extract_dir": "padkit-@VERSION@-windows"
+        }
+    },
+    "bin": "padkit.exe",
+    "post_install": "& \"$dir\\install-windows.ps1\" -InPlace",
+    "pre_uninstall": "& \"$dir\\install-windows.ps1\" -InPlace -Uninstall",
+    "notes": "padkit runs at every logon. Your layout is ~\\.config\\padkit\\layout.json; 'padkit guide' explains it.",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/noahlincke/padkit/releases/download/v$version/padkit-$version-windows.zip",
+                "extract_dir": "padkit-$version-windows"
+            }
+        },
+        "hash": {
+            "url": "https://github.com/noahlincke/padkit/releases/download/v$version/SHA256SUMS"
+        }
+    }
+}

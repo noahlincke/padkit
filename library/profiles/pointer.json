@@ -1,0 +1,10 @@
+{
+  "note": "Games played with one mouse button: either stick or the right pad moves the pointer, A or RT clicks, X or LT right-clicks, LB and RB turn the wheel.",
+  "map": {
+    "LeftStick": "Pointer", "RightStick": "Pointer",
+    "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick", "LeftPad": "ScrollVertical",
+    "A": "LeftClick", "RT": "LeftClick", "X": "RightClick", "LT": "RightClick", "B": "Esc", "Y": "Space",
+    "LB": "ScrollUp", "RB": "ScrollDown", "DPad": "Arrows", "View": "Tab", "Menu": "Esc", "Guide.Tap": "Keyboard"
+  },
+  "layers": ["System", "App switcher"]
+}

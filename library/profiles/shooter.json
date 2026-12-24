@@ -1,0 +1,11 @@
+{
+  "note": "First-person games without controller support, on their usual keys: the left stick walks, the right stick or right pad looks. A jumps, B crouches, X reloads, Y uses, LB and RB change weapon, the D-pad is 1-4, pressing the left stick sprints.",
+  "map": {
+    "LeftStick": "WASD", "RightStick": "Pointer", "RightPad": "Pointer", "LeftPad": "ScrollVertical",
+    "RT": "LeftClick", "LT": "RightClick", "A": "Space", "B": "Ctrl", "X": "R", "Y": "E",
+    "LB": "ScrollUp", "RB": "ScrollDown", "LS": "Shift", "RS": "MiddleClick",
+    "DPad.Up": "1", "DPad.Right": "2", "DPad.Down": "3", "DPad.Left": "4",
+    "View": "Tab", "Menu": "Esc", "L4": "Q", "R4": "F", "L5": "G", "R5": "5", "Guide.Tap": "Keyboard"
+  },
+  "layers": ["System", "App switcher"]
+}

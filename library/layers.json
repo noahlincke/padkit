@@ -1,0 +1,76 @@
+{
+  "System": {
+    "note": "Hold Guide for the computer itself: clicks, windows, arrows, media. The gamepad is silent meanwhile. Guide + Y turns a Steam Controller off, as in Steam.",
+    "hold": "Guide",
+    "delayMs": 100,
+    "exclusive": true,
+    "map": {
+      "RightPad": "Pointer",
+      "RightPad.Click": "LeftClick",
+      "RightPad.Tap": "LeftClick",
+      "LeftPad": "ScrollVertical",
+      "LT": "LeftClick",
+      "RT": "RightClick",
+      "A": "Enter",
+      "B": "Esc",
+      "X": "Backspace",
+      "Y": "ControllerOff",
+      "DPad": "Arrows",
+      "View": "Launcher",
+      "Menu": "Overview",
+      "Share": "ShowDesktop",
+      "L4": "Back",
+      "R4": "Forward",
+      "RightStick.Up": "VolumeUp",
+      "RightStick.Down": "VolumeDown",
+      "RS": "PlayPause"
+    }
+  },
+  "App switcher": {
+    "note": "Guide + RB or LB steps through open apps; letting go of Guide picks one.",
+    "toggle": ["RB", "LB"],
+    "in": "System",
+    "cancelMs": 400,
+    "map": {
+      "Guide": { "mac": "Cmd", "other": "Alt" },
+      "RB": "Tab",
+      "LB": "Shift+Tab"
+    }
+  },
+  "Numbers": {
+    "note": "Hold R4 for the number row: X Y A B are 1-4, the D-pad clockwise from up 5-8, LB RB 9 0.",
+    "hold": "R4",
+    "map": {
+      "X": "1",
+      "Y": "2",
+      "A": "3",
+      "B": "4",
+      "DPad.Up": "5",
+      "DPad.Right": "6",
+      "DPad.Down": "7",
+      "DPad.Left": "8",
+      "LB": "9",
+      "RB": "0",
+      "View": "Minus",
+      "Menu": "Equals",
+      "L5": "Esc",
+      "R5": "Shift"
+    }
+  },
+  "Editing": {
+    "note": "Hold L4 to copy, paste, undo and manage tabs.",
+    "hold": "L4",
+    "map": {
+      "A": "Enter",
+      "X": "Mod+C",
+      "Y": "Mod+V",
+      "B": "Mod+Z",
+      "DPad.Up": "Mod+T",
+      "DPad.Down": "Mod+W",
+      "DPad.Left": "Ctrl+Shift+Tab",
+      "DPad.Right": "Ctrl+Tab",
+      "L5": "Esc",
+      "R5": "Shift"
+    }
+  }
+}

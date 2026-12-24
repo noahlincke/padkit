@@ -1,0 +1,6 @@
+{
+  "settings": { "virtualGamepad": true },
+  "profiles": [
+    { "name": "Test", "default": true, "map": { "A": "Ctrl+C", "B": "Xbox.B", "LeftStick": "Pointer" } }
+  ]
+}

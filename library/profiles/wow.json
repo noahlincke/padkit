@@ -1,0 +1,20 @@
+{
+  "note": "World of Warcraft with its default keys: the left stick walks, the right stick or pad looks while LT is held. X Y A B are 1-4, the D-pad 5-8. Hold L4 for bags, character, map, chat, spellbook, talents, quests and social.",
+  "map": {
+    "LeftStick": "WASD", "RightStick": "Pointer",
+    "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick", "LeftPad": "ScrollVertical",
+    "RT": "LeftClick", "LT": "RightClick", "X": "1", "Y": "2", "A": "3", "B": "4",
+    "DPad.Up": "5", "DPad.Right": "6", "DPad.Down": "7", "DPad.Left": "8",
+    "LB": "Tab", "RB": "Space", "View": "M", "Menu": "Esc", "L5": "Esc", "R5": "Shift", "Guide.Tap": "Keyboard"
+  },
+  "layers": [
+    "System", "App switcher", "Numbers",
+    {
+      "name": "Menus", "hold": "L4",
+      "map": {
+        "A": "Enter", "X": "B", "Y": "C", "B": "M", "DPad.Up": "P", "DPad.Right": "N", "DPad.Down": "L", "DPad.Left": "O",
+        "LB": "I", "RB": "U"
+      }
+    }
+  ]
+}

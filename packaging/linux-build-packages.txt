@@ -1,0 +1,4 @@
+build-essential cmake pkg-config
+libudev-dev libusb-1.0-0-dev libdbus-1-dev
+libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev libxfixes-dev
+libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libgl-dev libegl-dev

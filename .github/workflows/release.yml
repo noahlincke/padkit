@@ -1,0 +1,135 @@
+# Downloads for every system. A tag v1.2.3 drafts a release with them; a pull
+# request that touches how they are made only builds them.
+#
+# The Mac app is notarized once these secrets exist (CONTRIBUTING.md says how
+# to get them); until then it is built without:
+#   MACOS_CERTIFICATE            the Developer ID certificate and key, .p12, base64
+#   MACOS_CERTIFICATE_PASSWORD   its password
+#   NOTARY_KEY                   an App Store Connect API key, .p8
+#   NOTARY_KEY_ID, NOTARY_ISSUER
+name: release
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml", "scripts/package-*", "scripts/bundle-*", "scripts/fetch-*", "packaging/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: the signing certificate, if there is one
+        if: github.event_name != 'pull_request'
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEY: ${{ secrets.NOTARY_KEY }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then echo "::warning::no certificate: this Mac app is not signed or notarized"; exit; fi
+          keychain="$RUNNER_TEMP/sign.keychain-db" pass="$(uuidgen)"
+          base64 --decode <<<"$CERTIFICATE" > "$RUNNER_TEMP/sign.p12"
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security import "$RUNNER_TEMP/sign.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pass" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          who="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application.*\)"/\1/p' | head -1)"
+          test -n "$who" || { echo "::error::No valid Developer ID Application identity"; exit 1; }
+          echo "MACOS_SIGN_IDENTITY=$who" >> "$GITHUB_ENV"
+          if [ -n "$KEY" ]; then
+            printf '%s' "$KEY" > "$RUNNER_TEMP/notary.p8"
+            { echo "NOTARY_KEY=$RUNNER_TEMP/notary.p8"; echo "NOTARY_KEY_ID=$KEY_ID"; echo "NOTARY_ISSUER=$ISSUER"; } >> "$GITHUB_ENV"
+          fi
+      - run: scripts/package-macos.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: macos, path: dist/*, if-no-files-found: error }
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/notary.p8"; security delete-keychain "$RUNNER_TEMP/sign.keychain-db" 2>/dev/null || true
+
+  windows:
+    runs-on: windows-latest
+    env: { RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/package-windows.ps1
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/*, if-no-files-found: error }
+
+  linux:
+    strategy:
+      matrix: { runner: [ubuntu-22.04, ubuntu-22.04-arm] }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -qqy $(cat packaging/linux-build-packages.txt)
+      - uses: actions/cache@v6
+        with:
+          path: vendor
+          key: sdl-${{ matrix.runner }}-${{ hashFiles('scripts/fetch-sdl3.sh') }}
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/package-linux.sh
+      - name: Test Debian package installation and removal
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          /usr/bin/padkit --help >/dev/null
+          grep -Fx "ExecStart=/usr/bin/padkit agent" /usr/lib/systemd/user/padkit.service
+          sudo apt-get remove -y padkit
+          test ! -e /usr/bin/padkit
+          test ! -e /usr/lib/udev/rules.d/60-padkit.rules
+          mkdir unpacked
+          tar -C unpacked -xzf dist/*.tar.gz
+          unpacked/*/padkit --help >/dev/null
+      - uses: actions/upload-artifact@v7
+        with: { name: "${{ matrix.runner }}", path: dist/*, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+      - name: Check the release tag and downloads
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test "$GITHUB_REF_NAME" = "v$version"
+          cd dist
+          files=(padkit-"$version"-{macos.dmg,windows.zip,linux-{x86_64,aarch64}.tar.gz} padkit_"${version}"_{amd64,arm64}.deb)
+          for file in "${files[@]}"; do
+            test -s "$file" || { echo "Missing $file" >&2; exit 1; }
+          done
+          downloads=(*)
+          test "${#downloads[@]}" -eq "${#files[@]}" || { echo "Unexpected files in dist" >&2; exit 1; }
+          sha256sum "${files[@]}" > SHA256SUMS
+      # The Homebrew cask and Scoop manifest for this release, ready to copy to
+      # the tap and the bucket.
+      - run: scripts/package-manifests.sh
+      - run: cd dist && sha256sum padkit.rb padkit.json >> SHA256SUMS
+      # Proof, signed by GitHub, that these files came from this workflow and
+      # commit: gh attestation verify FILE --repo OWNER/padkit
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v4
+        with: { subject-path: "dist/*" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --draft --generate-notes --title "padkit ${GITHUB_REF_NAME#v}"

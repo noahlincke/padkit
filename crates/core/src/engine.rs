@@ -1,679 +1,745 @@
-//! The layer and activator state machine. One engine runs each output
-//! "slot": keyboard/mouse (kbm) and the virtual Xbox pad (pad). Each slot
-//! runs its own layers: only the layers that name the slot exist in it.
+//! The layer state machine: controller state in, keys, mouse and a virtual
+//! Xbox pad out.
 //!
-//! - Rows map an output to inputs; any input fires it.
-//! - A layer is engaged by its activators. `hold` engages while held, after
-//!   `delay_ms`; pressing anything else meanwhile engages it at once. A
-//!   toggle engages on press and stays until pressed again (unless
-//!   `also_fire`), its host layer lets go, or `auto_cancel_ms` passes with
-//!   none of its rows fired.
-//! - An activator with a `host` counts only while that layer is engaged; one
-//!   without counts only from the base layer, so Steam + R4 is the Steam
-//!   layer's R4, not the Numbers layer.
-//! - The newest engaged layer's rows replace the base rows. With
-//!   `inherit_unmapped`, the layer below still answers to inputs this layer
-//!   does not use.
-//! - An engaged activator's input is hidden from rows unless `also_fire`.
-//! - Buttons held when the layer changes stay silent until released, so a
-//!   held trigger does not turn into a click. Sticks carry on.
-//! - A short press of the keyboard input with nothing else pressed fires the
-//!   on-screen keyboard action.
-//! - A profile's ring places the pointer around the character (kbm slot).
+//! - A layer is engaged by its buttons. `hold` engages while held, after
+//!   `delayMs`; pressing anything else meanwhile engages it at once. A
+//!   `toggle` engages on press and stays until pressed again, its host layer
+//!   lets go, or `cancelMs` passes with nothing on it used.
+//! - A layer `in` another counts only while that one is engaged; the rest
+//!   count only from the base, so Guide + R4 is the Guide layer's R4, not the
+//!   Numbers layer.
+//! - The newest engaged layer that maps a control decides what it does. What
+//!   it leaves out falls through to the layer below and then the base, unless
+//!   the layer is `exclusive`.
+//! - A button holding a layer does nothing else, unless that layer, or one
+//!   above it, maps it.
+//! - Buttons held while the layers change stay silent until released, if the
+//!   change gave them another job, so a held trigger doesn't turn into a
+//!   click. Sticks carry on.
+//! - A button with a `.Tap` waits to see which it is: a short press with
+//!   nothing else pressed is the tap, anything longer its usual job.
 
-use crate::layout::{Activator, KeyboardSettings, Layer, Layout, Mode, Profile, Ring, Row};
-use crate::names::{self, OutputKind};
+use crate::action::{Act, Motion, System, Wheel};
+use crate::control::{Control, Controls};
+use crate::layout::{ClickToMove, Map, Profile};
 use crate::tracker::{PadTracker, Step, Touch};
 use crate::xbox::PadState;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
-/// The controller's state at one moment, by input name.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// How long a tap's output is held, so that games polling at 30 Hz see it.
+const TAP_PULSE: f64 = 0.04;
+/// A held wheel button turns again after this long, then this often.
+const WHEEL_HOLD: f64 = 0.3;
+const WHEEL_REPEAT: f64 = 0.07;
+
+/// The controller's state at one moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct InputFrame {
-    /// Buttons held: A B X Y LB RB View Menu LS RS Steam QAM L4 R4 L5 R5 DUp DDown DLeft DRight LPadClick RPadClick.
-    pub buttons: BTreeSet<String>,
-    /// LX LY RX RY from -1 (left/up) to 1 (right/down); LT RT from 0 to 1.
-    pub axes: BTreeMap<String, f64>,
-    /// Fingers on the pads: 0 is the left pad, 1 the right.
+    /// Buttons, D-pad and pad clicks. Triggers, sticks and taps come from below.
+    pub buttons: Controls,
+    /// LX LY RX RY from -1 (left, up) to 1 (right, down).
+    pub sticks: [f64; 4],
+    /// LT RT from 0 to 1.
+    pub triggers: [f64; 2],
+    /// Fingers on the left and right pad.
     pub touches: [Option<Touch>; 2],
+    pub pad_pressure: [f32; 2],
 }
 
 impl InputFrame {
-    pub fn axis(&self, n: &str) -> f64 {
-        self.axes.get(n).copied().unwrap_or(0.0)
+    /// How far an analog control is pushed, or None if it's a button.
+    fn amount(&self, c: Control) -> Option<f64> {
+        use Control::*;
+        let s = &self.sticks;
+        Some(match c {
+            LT => self.triggers[0],
+            RT => self.triggers[1],
+            LLeft => (-s[0]).max(0.0),
+            LRight => s[0].max(0.0),
+            LUp => (-s[1]).max(0.0),
+            LDown => s[1].max(0.0),
+            RLeft => (-s[2]).max(0.0),
+            RRight => s[2].max(0.0),
+            RUp => (-s[3]).max(0.0),
+            RDown => s[3].max(0.0),
+            _ => return None,
+        })
+    }
+
+    fn stick(&self, c: Control) -> (f64, f64) {
+        if c == Control::LeftStick {
+            (self.sticks[0], self.sticks[1])
+        } else {
+            (self.sticks[2], self.sticks[3])
+        }
     }
 }
 
-/// What the engine asks the platform to do.
+/// What the engine asks the platform to do. The pad's state is read
+/// separately, from `pad_state`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Output {
-    /// Key.*, Mouse.<button> or a media key goes down / up.
-    Down(String),
-    Up(String),
-    /// An action fired once on press (Mac.*, the on-screen keyboard).
-    Action(String),
+    /// A key or mouse button goes down / up.
+    Down(Act),
+    Up(Act),
+    /// Fired once on press.
+    System(System),
     /// Pointer motion in pixels.
     Move(f64, f64),
     /// Scroll in pixels: positive dy scrolls up, positive dx left (CGEvent's sense).
     Scroll(f64, f64),
-    /// Pointer placed in the front window (a ring): at the point cx, cy
-    /// (fractions of its width and height) moved by dx, dy (fractions of its
-    /// height, so the ring stays round).
-    Place { cx: f64, cy: f64, dx: f64, dy: f64 },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Slot {
-    Kbm,
-    Pad,
+    /// Whole notches of the mouse wheel, up being positive.
+    Notch(i32),
+    /// Pointer placed in the front window: at the point cx, cy (fractions of
+    /// its width and height) moved by dx, dy (fractions of its height, so a
+    /// circle stays round).
+    Place {
+        cx: f64,
+        cy: f64,
+        dx: f64,
+        dy: f64,
+    },
 }
 
 #[derive(Clone, Debug)]
 struct Engaged {
     layer: usize,
-    activator: usize,
+    via: Control,
     at: f64,
-    fired: bool,
-    via: String,
+    used: bool,
 }
 
 #[derive(Clone, Debug)]
 struct Pending {
     layer: usize,
-    activator: usize,
+    input: Control,
     at: f64,
 }
 
-/// Ring state that lives across ticks.
+/// Click-to-move state that lives across ticks.
 #[derive(Clone, Debug)]
-struct RingState {
+struct Walk {
     last_place: Option<(f64, f64)>,
-    last_tap: f64,
-    tap_dir: (f64, f64),
-    tap_until: Option<f64>,
-    hold_off_until: f64,
+    last_press: f64,
+    press_dir: (f64, f64),
+    press_until: Option<f64>,
+    paused_until: f64,
 }
 
-impl Default for RingState {
+impl Default for Walk {
     fn default() -> Self {
-        RingState { last_place: None, last_tap: f64::NEG_INFINITY, tap_dir: (0.0, 0.0), tap_until: None, hold_off_until: 0.0 }
+        Walk {
+            last_place: None,
+            last_press: f64::NEG_INFINITY,
+            press_dir: (0.0, 0.0),
+            press_until: None,
+            paused_until: 0.0,
+        }
     }
 }
 
 pub struct Engine {
-    pub slot: Slot,
-    layout: Layout,
     profile: Profile,
-    /// The profile's layers that have this slot.
-    layers: Vec<Layer>,
-    pad_state: PadState,
+    pad: PadState,
     engaged: Vec<Engaged>,
     pending: Vec<Pending>,
-    suppressed: HashSet<String>,
-    prev_digital: HashSet<String>,
-    prev_actions: BTreeSet<String>,
-    pressed_out: BTreeSet<String>,
+    /// A button with a `.Tap` that may still turn out to be one.
+    waiting: Option<(Control, f64)>,
+    pulses: Vec<(Vec<Act>, f64)>,
+    suppressed: Controls,
+    digital: Controls,
+    held: BTreeSet<Act>,
+    fired: BTreeSet<System>,
+    /// Wheel buttons held, and when each turns next.
+    wheels: BTreeMap<Wheel, f64>,
     pads: [PadTracker; 2],
+    click_feedback: [bool; 2],
+    /// When each thumb last pressed a button or pushed a stick, and whether
+    /// the touch on its pad is a palm.
+    thumbs: [f64; 2],
+    palms: [bool; 2],
     last_tick: Option<f64>,
-    osk_press_at: Option<f64>,
-    osk_other: bool,
-    ring: RingState,
-    /// The digital inputs seen on the last tick (for monitor).
-    digital: HashSet<String>,
-}
-
-fn slot_layers(p: &Profile, slot: Slot) -> Vec<Layer> {
-    p.layers.iter().filter(|l| if slot == Slot::Kbm { l.has_kbm } else { l.pad.is_some() }).cloned().collect()
-}
-
-fn trackers(l: &Layout) -> [PadTracker; 2] {
-    let f = l.settings.momentum_friction;
-    [PadTracker::new(l.touchpads[0].clone(), f), PadTracker::new(l.touchpads[1].clone(), f)]
+    walk: Walk,
 }
 
 impl Engine {
-    pub fn new(layout: Layout, profile: Option<&str>, slot: Slot) -> Engine {
-        let p = profile.and_then(|n| layout.profile(n)).unwrap_or_else(|| layout.default_profile()).clone();
+    pub fn new(profile: Profile) -> Engine {
         Engine {
-            slot,
-            layers: slot_layers(&p, slot),
-            profile: p,
-            pads: trackers(&layout),
-            layout,
-            pad_state: PadState::default(),
+            pads: [PadTracker::new(&profile.settings), PadTracker::new(&profile.settings)],
+            click_feedback: [false; 2],
+            profile,
+            pad: PadState::default(),
             engaged: vec![],
             pending: vec![],
-            suppressed: HashSet::new(),
-            prev_digital: HashSet::new(),
-            prev_actions: BTreeSet::new(),
-            pressed_out: BTreeSet::new(),
+            waiting: None,
+            pulses: vec![],
+            suppressed: Controls::default(),
+            digital: Controls::default(),
+            held: BTreeSet::new(),
+            fired: BTreeSet::new(),
+            wheels: BTreeMap::new(),
+            thumbs: [f64::NEG_INFINITY; 2],
+            palms: [false; 2],
             last_tick: None,
-            osk_press_at: None,
-            osk_other: false,
-            ring: RingState::default(),
-            digital: HashSet::new(),
+            walk: Walk::default(),
         }
     }
 
     pub fn profile(&self) -> &Profile {
         &self.profile
     }
-    pub fn layout(&self) -> &Layout {
-        &self.layout
-    }
     pub fn pad_state(&self) -> &PadState {
-        &self.pad_state
+        &self.pad
     }
-    pub fn digital(&self) -> &HashSet<String> {
-        &self.digital
+    /// The controls pressed on the last tick.
+    pub fn digital(&self) -> Controls {
+        self.digital
     }
-    pub fn pressed_outputs(&self) -> &BTreeSet<String> {
-        &self.pressed_out
+    pub fn click_feedback(&self) -> [bool; 2] {
+        self.click_feedback
     }
-    pub fn engaged_layers(&self) -> Vec<String> {
-        self.engaged.iter().map(|e| self.layers[e.layer].name.clone()).collect()
+    pub fn engaged_layers(&self) -> Vec<&str> {
+        self.engaged.iter().map(|e| self.profile.layers[e.layer].name.as_str()).collect()
     }
-    /// The newest engaged layer and when it engaged.
-    pub fn top_layer(&self) -> Option<(&Layer, f64)> {
-        self.engaged.last().map(|e| (&self.layers[e.layer], e.at))
+    pub fn top_layer(&self) -> Option<usize> {
+        self.engaged.last().map(|entry| entry.layer)
     }
 
-    fn set_profile_value(&mut self, p: Profile) {
-        self.layers = slot_layers(&p, self.slot);
+    /// Swaps in a profile. The outputs let go of what the old one held.
+    pub fn set_profile(&mut self, p: Profile) -> Vec<Output> {
+        let out = self.release_all();
+        self.pads = [PadTracker::new(&p.settings), PadTracker::new(&p.settings)];
         self.profile = p;
-    }
-
-    /// Swaps in a new layout, staying on the same profile if it still exists.
-    pub fn set_layout(&mut self, l: Layout) -> Vec<Output> {
-        let out = self.release_all();
-        let p = l.profile(&self.profile.name).unwrap_or_else(|| l.default_profile()).clone();
-        self.pads = trackers(&l);
-        self.layout = l;
-        self.set_profile_value(p);
-        out
-    }
-
-    pub fn set_profile(&mut self, name: &str) -> Vec<Output> {
-        let Some(p) = self.layout.profile(name).cloned() else { return vec![] };
-        if p.name == self.profile.name {
-            return vec![];
-        }
-        let out = self.release_all();
-        self.set_profile_value(p);
         out
     }
 
     /// Lets go of everything held and forgets layers; buttons still held stay
     /// silent until released.
     pub fn release_all(&mut self) -> Vec<Output> {
-        let held = std::mem::take(&mut self.pressed_out);
-        let mut out: Vec<Output> = held.iter().filter(|o| !names::is_modifier(o)).map(|o| Output::Up(o.clone())).collect();
-        out.extend(held.iter().filter(|o| names::is_modifier(o)).map(|o| Output::Up(o.clone())));
-        self.pad_state = PadState::default();
+        let held = std::mem::take(&mut self.held);
+        self.pad = PadState::default();
         self.engaged.clear();
         self.pending.clear();
-        self.suppressed = self.prev_digital.clone();
-        self.prev_actions.clear();
-        self.osk_press_at = None;
-        self.ring = RingState::default();
+        self.waiting = None;
+        self.pulses.clear();
+        self.suppressed = self.digital;
+        self.fired.clear();
+        self.wheels.clear();
+        self.walk = Walk::default();
         for p in &mut self.pads {
             p.reset();
         }
-        out
+        ups(&held.into_iter().collect::<Vec<_>>()).collect()
     }
 
-    fn rows_of<'a>(&'a self, l: &'a Layer) -> &'a [Row] {
-        match self.slot {
-            Slot::Kbm => &l.kbm,
-            Slot::Pad => l.pad.as_deref().unwrap_or(&[]),
+    /// The map that decides `c`, and how far up the engaged layers it is
+    /// (None: the base). `wants` is what counts as deciding.
+    fn decide(
+        &self,
+        engaged: &[Engaged],
+        c: Control,
+        wants: impl Fn(&Map) -> bool,
+    ) -> Option<(Option<usize>, &Map)> {
+        // A button holding a layer is out of reach of what is below it.
+        let floor = engaged.iter().position(|e| e.via == c);
+        for (i, e) in engaged.iter().enumerate().rev() {
+            if floor.is_some_and(|f| i < f) {
+                return None;
+            }
+            let l = &self.profile.layers[e.layer];
+            if wants(&l.map) {
+                return Some((Some(i), &l.map));
+            }
+            if l.exclusive {
+                return None;
+            }
         }
+        (floor.is_none() && wants(&self.profile.map)).then_some((None, &self.profile.map))
     }
 
-    fn base_rows(&self) -> &[Row] {
-        match self.slot {
-            Slot::Kbm => &self.profile.kbm,
-            Slot::Pad => &self.profile.pad,
+    fn claimed(&self, c: Control) -> Option<(Option<usize>, &Map)> {
+        self.decide(&self.engaged, c, |m| m.claims(c))
+    }
+
+    /// The controls pressed now: buttons, and analog ones past their press
+    /// point, which lets go a little later than it presses.
+    fn pressed(&self, f: &InputFrame, taps: [bool; 2]) -> Controls {
+        let s = &self.profile.settings;
+        let mut d = f.buttons;
+        for c in Control::ALL {
+            if let Some(v) = f.amount(*c) {
+                let (point, slack) =
+                    if c.is_stick_direction() { (s.stick_press, 0.8) } else { (s.trigger_press, 0.7) };
+                d.set(*c, v >= if self.digital.has(*c) { point * slack } else { point });
+            }
         }
+        d.set(Control::LPadTap, taps[0]);
+        d.set(Control::RPadTap, taps[1]);
+        d
     }
 
-    fn keyboard(&self) -> Option<KeyboardSettings> {
-        if self.slot == Slot::Kbm {
-            self.layout.keyboard.clone()
-        } else {
-            None
+    /// Palm rejection: a touch that starts while its thumb is on a button or
+    /// stick, or just after, is ignored until it lifts, and so is the rest of
+    /// a touch once that thumb presses something.
+    fn reject_palms(&mut self, f: &InputFrame, now: f64) -> InputFrame {
+        use Control::*;
+        let mut f = *f;
+        let s = &self.profile.settings;
+        if s.palm_reject_ms <= 0.0 {
+            return f;
         }
-    }
-
-    fn activator(&self, layer: usize, index: usize) -> &Activator {
-        &self.layers[layer].activators[index]
+        let busy = |buttons: [Control; 5], x: f64, y: f64| {
+            buttons.iter().any(|b| f.buttons.has(*b)) || x.hypot(y) > s.stick_deadzone
+        };
+        let busy = [
+            busy([DUp, DDown, DLeft, DRight, LS], f.sticks[0], f.sticks[1]),
+            busy([A, B, X, Y, RS], f.sticks[2], f.sticks[3]),
+        ];
+        for (side, busy) in busy.into_iter().enumerate() {
+            if busy {
+                self.thumbs[side] = now;
+            }
+            if f.touches[side].is_none() {
+                self.palms[side] = false;
+            } else if !self.palms[side] && (now - self.thumbs[side]) * 1000.0 < s.palm_reject_ms {
+                self.palms[side] = true;
+                // Ends the touch without a tap or a glide.
+                self.pads[side].reset();
+            }
+            if self.palms[side] {
+                f.touches[side] = None;
+            }
+        }
+        f
     }
 
     pub fn tick(&mut self, frame: &InputFrame, now: f64) -> Vec<Output> {
+        let mut filtered = self.reject_palms(frame, now);
+        self.click_feedback = [false; 2];
+        for (side, button) in [Control::LPadClick, Control::RPadClick].into_iter().enumerate() {
+            let point = self.profile.settings.pad_click_pressure as f32;
+            let threshold = if self.digital.has(button) { point * 0.65 } else { point };
+            if self.palms[side] && self.profile.settings.palm_reject_ms > 0.0 {
+                filtered.buttons.remove(button);
+            } else if point > 0.0
+                && filtered.touches[side].is_some()
+                && filtered.pad_pressure[side] >= threshold
+            {
+                filtered.buttons.insert(button);
+            }
+        }
+        let frame = &filtered;
         let dt = (now - self.last_tick.unwrap_or(now)).clamp(0.0, 0.05);
         self.last_tick = Some(now);
-        let s = self.layout.settings.clone();
-        let platform = self.layout.platform;
+        let left = self.pads[0].update(frame.touches[0], frame.buttons.has(Control::LPadClick), now, dt);
+        let right = self.pads[1].update(frame.touches[1], frame.buttons.has(Control::RPadClick), now, dt);
 
-        let left = self.pads[0].update(frame.touches[0], frame.buttons.contains("LPadClick"), now, dt);
-        let right = self.pads[1].update(frame.touches[1], frame.buttons.contains("RPadClick"), now, dt);
+        let before = self.digital;
+        let d = self.pressed(frame, [left.tap, right.tap]);
+        self.digital = d;
+        let engaged_before = self.engaged.clone();
 
-        let mut d: HashSet<String> = frame.buttons.iter().filter(|b| names::is_input(b)).cloned().collect();
-        for (name, &v) in &frame.axes {
-            if names::is_trigger(name) {
-                let on = if self.prev_digital.contains(name) { s.trigger_threshold * 0.7 } else { s.trigger_threshold };
-                if v >= on {
-                    d.insert(name.clone());
-                }
-            } else if names::is_stick(name) {
-                for (key, value) in [(format!("+{name}"), v), (format!("-{name}"), -v), (name.clone(), v.abs())] {
-                    let on = if self.prev_digital.contains(&key) { s.stick_threshold * 0.8 } else { s.stick_threshold };
-                    if value >= on {
-                        d.insert(key);
-                    }
-                }
-            }
+        for r in before.minus(d).iter() {
+            self.let_go(r, now);
         }
-        if left.tap {
-            d.insert("LPadTap".into());
-        }
-        if right.tap {
-            d.insert("RPadTap".into());
-        }
-        self.digital = d.clone();
-
-        let sorted = |set: Vec<String>| {
-            let mut v = set;
-            v.sort_by(|a, b| {
-                (names::input_order(names::split(a).0), a.as_str()).cmp(&(names::input_order(names::split(b).0), b.as_str()))
-            });
-            v
-        };
-        let pressed = sorted(d.difference(&self.prev_digital).cloned().collect());
-        let released = sorted(self.prev_digital.difference(&d).cloned().collect());
-        let mut out = vec![];
-        let layers_before: Vec<usize> = self.engaged.iter().map(|e| e.layer).collect();
-
-        for r in &released {
-            let pend = self.pending.clone();
-            self.pending = pend.into_iter().filter(|p| self.activator(p.layer, p.activator).input != *r).collect();
-            for e in self.engaged.clone() {
-                if e.via == *r && self.activator(e.layer, e.activator).mode == Mode::Hold {
-                    self.disengage(e.layer);
-                }
-            }
-            if let (Some(kb), Some(t)) = (self.keyboard(), self.osk_press_at) {
-                if *r == kb.input {
-                    if !self.osk_other && (now - t) * 1000.0 <= kb.max_press_ms {
-                        out.push(Output::Action(names::KEYBOARD_ACTION.into()));
-                    }
-                    self.osk_press_at = None;
-                }
-            }
-        }
-        for p in &pressed {
-            if let Some(kb) = self.keyboard() {
-                if *p == kb.input {
-                    self.osk_press_at = Some(now);
-                    self.osk_other = false;
-                } else if self.osk_press_at.is_some() {
-                    self.osk_other = true;
-                }
-            }
-            // Something else pressed while a hold waits: it is a hold, not a tap.
-            if self.pending.iter().any(|q| self.activator(q.layer, q.activator).input != *p) {
-                for q in std::mem::take(&mut self.pending) {
-                    let via = self.activator(q.layer, q.activator).input.clone();
-                    self.engage(q.layer, q.activator, now, via);
-                }
-            }
+        for p in d.minus(before).iter() {
             self.press(p, now);
         }
-        for q in self.pending.clone() {
-            let a = self.activator(q.layer, q.activator).clone();
-            if (now - q.at) * 1000.0 >= a.delay_ms as f64 {
-                self.engage(q.layer, q.activator, now, a.input.clone());
-                self.pending.retain(|x| !(x.layer == q.layer && x.activator == q.activator));
-            }
-        }
-        for e in self.engaged.clone() {
-            let a = self.activator(e.layer, e.activator);
-            if a.mode == Mode::Toggle && a.auto_cancel_ms > 0 && !e.fired && (now - e.at) * 1000.0 >= a.auto_cancel_ms as f64 {
-                self.disengage(e.layer);
-            }
-        }
+        self.settle(now);
+        self.silence(&engaged_before, before.and(d), frame);
 
-        // Inputs that let a layer through to rows.
-        let mut also_fire = HashSet::new();
-        let mut masked: HashSet<String> = self.pending.iter().map(|q| self.activator(q.layer, q.activator).input.clone()).collect();
-        for e in &self.engaged {
-            if self.activator(e.layer, e.activator).also_fire {
-                also_fire.insert(e.via.clone());
-            } else {
-                masked.insert(e.via.clone());
+        let live = {
+            let mut l = d.minus(self.suppressed);
+            for p in &self.pending {
+                l.remove(p.input);
             }
-        }
-        masked.retain(|m| !also_fire.contains(m));
-        if self.engaged.iter().map(|e| e.layer).collect::<Vec<_>>() != layers_before {
-            for i in self.prev_digital.intersection(&d) {
-                if !names::is_stick(names::split(i).0) && !also_fire.contains(i) {
-                    self.suppressed.insert(i.clone());
-                }
+            if let Some((c, _)) = self.waiting {
+                l.remove(c);
             }
-        }
-        self.suppressed.retain(|x| d.contains(x));
-        let live: HashSet<String> = d.iter().filter(|x| !masked.contains(*x) && !self.suppressed.contains(*x)).cloned().collect();
+            l
+        };
 
-        // Rows.
-        let mut desired = BTreeSet::new();
-        let mut actions = BTreeSet::new();
+        // What each control presses.
+        let mut wanted: BTreeSet<Act> = BTreeSet::new();
+        let mut systems: BTreeSet<System> = BTreeSet::new();
+        let mut wheels: BTreeSet<Wheel> = BTreeSet::new();
         let mut pad = PadState::default();
-        let mut mv = (0.0, 0.0);
-        let mut scroll = (0.0, 0.0);
-        let steps: [Step; 2] = [left, right];
-        for (row, layer_index) in self.effective_rows() {
-            match names::kind(&row.target, platform) {
-                OutputKind::Key | OutputKind::Media | OutputKind::MouseButton | OutputKind::Action => {
-                    if !row.inputs.iter().any(|i| live.contains(i)) {
-                        continue;
-                    }
-                    if row.target.starts_with("Mac.") {
-                        actions.insert(row.target.clone());
-                    } else {
-                        desired.insert(row.target.clone());
-                    }
-                    self.mark_fired(layer_index);
-                }
-                OutputKind::MouseAxis => {
-                    let axis = &row.target[6..];
-                    for input in &row.inputs {
-                        let (name, sign) = names::split(input);
-                        let mut v = 0.0;
-                        if names::is_pad_axis(name) {
-                            let step = steps[if name.starts_with('L') { 0 } else { 1 }];
-                            let raw = if name.ends_with('X') { step.dx } else { step.dy };
-                            v = if axis == "X" || axis == "Y" {
-                                raw * s.pad_mouse_speed * (1.0 + s.pad_mouse_accel * (step.speed / 2.0).min(1.5))
-                            } else {
-                                raw * s.scroll_speed
-                            };
-                        } else if names::is_stick(name) || names::is_trigger(name) {
-                            let mut a = frame.axis(name);
-                            if sign != 0 {
-                                a = if sign > 0 { a.max(0.0) } else { a.min(0.0) };
-                            }
-                            if a.abs() <= s.stick_deadzone {
-                                continue;
-                            }
-                            let mag = (a.abs() - s.stick_deadzone) / (1.0 - s.stick_deadzone);
-                            let rate = if axis == "X" || axis == "Y" { s.stick_mouse_speed } else { s.scroll_speed };
-                            v = a.signum() * mag * mag * rate * dt;
-                        }
-                        let v_scroll = if s.natural_scroll { v } else { -v };
-                        match axis {
-                            "X" => mv.0 += v,
-                            "Y" => mv.1 += v,
-                            "Scroll" => scroll.1 += v_scroll,
-                            _ => scroll.0 += v_scroll,
-                        }
+        let mut add = |a: Act, amount: f64, on: bool| match a {
+            Act::Axis(x) => pad.push(x, amount),
+            _ if !on => {}
+            Act::Pad(b) => pad.press(b),
+            Act::System(s) => {
+                systems.insert(s);
+            }
+            Act::Wheel(w) => {
+                wheels.insert(w);
+            }
+            Act::Key(_) | Act::Mouse(_) => {
+                wanted.insert(a);
+            }
+        };
+        let mut used = vec![];
+        let mut feedback = [false; 2];
+        for c in Control::ALL.iter().copied().filter(|c| !c.is_whole()) {
+            let on = live.has(c);
+            // A trigger can feed an analog axis before it counts as pressed.
+            let amount = match frame.amount(c) {
+                Some(v) if !self.suppressed.has(c) => v,
+                _ => on as u8 as f64,
+            };
+            if amount <= 0.0 && !on {
+                continue;
+            }
+            let Some((at, map)) = self.claimed(c) else {
+                continue;
+            };
+            let acts = map.press(c);
+            if on && !acts.is_empty() {
+                used.extend(at);
+                if self.profile.settings.pad_click_haptics
+                    && !before.has(c)
+                    && acts.iter().any(|act| matches!(act, Act::Mouse(_)) && !self.held.contains(act))
+                {
+                    match c {
+                        Control::LPadClick | Control::LPadTap => feedback[0] = true,
+                        Control::RPadClick | Control::RPadTap => feedback[1] = true,
+                        _ => {}
                     }
                 }
-                OutputKind::PadTarget => {
-                    if names::is_analog_target(&row.target) {
-                        let mut best: f64 = 0.0;
-                        for input in &row.inputs {
-                            let (name, sign) = names::split(input);
-                            let v = if names::is_stick(name) || names::is_trigger(name) {
-                                if masked.contains(name) || self.suppressed.contains(name) {
-                                    continue;
-                                }
-                                let v = frame.axis(name);
-                                if sign != 0 { (sign as f64 * v).max(0.0) } else { v }
-                            } else if live.contains(input) {
-                                1.0
-                            } else {
-                                0.0
-                            };
-                            if v.abs() > best.abs() {
-                                best = v;
-                            }
-                        }
-                        if best != 0.0 {
-                            pad.axes.insert(row.target.clone(), best);
-                        }
-                    } else if row.inputs.iter().any(|i| live.contains(i)) {
-                        pad.buttons.insert(row.target.clone());
-                        self.mark_fired(layer_index);
-                    }
-                }
-                OutputKind::Unknown => {}
+            }
+            acts.iter().for_each(|a| add(*a, amount, on));
+        }
+        for (acts, _) in &self.pulses {
+            acts.iter().for_each(|a| add(*a, 1.0, true));
+        }
+        for i in used {
+            self.engaged[i].used = true;
+        }
+
+        // What the sticks and pads move.
+        let (mv, scroll) = self.motion(frame, [left, right], dt, &mut pad);
+        let place = self.profile.click_to_move.clone().and_then(|r| self.walk(&r, frame, now, &mut wanted));
+
+        self.pad = pad;
+        let mut out: Vec<Output> = systems.difference(&self.fired).map(|s| Output::System(*s)).collect();
+        self.fired = systems;
+        self.wheels.retain(|w, _| wheels.contains(w));
+        for w in wheels {
+            let next = self.wheels.get(&w).copied();
+            if next.is_none_or(|t| now >= t) {
+                out.push(Output::Notch(if w == Wheel::Up { 1 } else { -1 }));
+                self.wheels.insert(w, now + if next.is_none() { WHEEL_HOLD } else { WHEEL_REPEAT });
             }
         }
-
-        let mut place = None;
-        if self.slot == Slot::Kbm {
-            if let Some(ring) = self.profile.ring.clone() {
-                place = self.steer(&ring, frame, now, &mut desired);
-            }
-        }
-
-        self.pad_state = pad;
-        for a in actions.difference(&self.prev_actions) {
-            out.push(Output::Action(a.clone()));
-        }
-        self.prev_actions = actions;
-
-        let ups: Vec<String> = self.pressed_out.difference(&desired).cloned().collect();
-        let downs: Vec<String> = desired.difference(&self.pressed_out).cloned().collect();
-        out.extend(ups.iter().filter(|o| !names::is_modifier(o)).map(|o| Output::Up(o.clone())));
-        out.extend(ups.iter().filter(|o| names::is_modifier(o)).map(|o| Output::Up(o.clone())));
-        out.extend(downs.iter().filter(|o| names::is_modifier(o)).map(|o| Output::Down(o.clone())));
-        out.extend(downs.iter().filter(|o| !names::is_modifier(o)).map(|o| Output::Down(o.clone())));
-        self.pressed_out = desired;
-
+        let up: Vec<Act> = self.held.difference(&wanted).copied().collect();
+        let down: Vec<Act> = wanted.difference(&self.held).copied().collect();
+        out.extend(ups(&up));
+        // Modifiers go down first and up last.
+        out.extend(down.iter().filter(|a| a.is_modifier()).map(|a| Output::Down(*a)));
+        out.extend(down.iter().filter(|a| !a.is_modifier()).map(|a| Output::Down(*a)));
+        self.held = wanted;
+        self.click_feedback = feedback;
         if mv != (0.0, 0.0) {
             out.push(Output::Move(mv.0, mv.1));
         }
         if scroll != (0.0, 0.0) {
             out.push(Output::Scroll(scroll.0, scroll.1));
         }
-        if let Some(p) = place {
-            out.push(p);
-        }
-        self.prev_digital = d;
+        out.extend(place);
         out
     }
 
-    fn mark_fired(&mut self, layer: Option<usize>) {
-        if let Some(li) = layer {
-            if let Some(e) = self.engaged.iter_mut().find(|e| e.layer == li) {
-                e.fired = true;
+    // ── Presses and layers ──────────────────────────────────────────────
+
+    fn let_go(&mut self, c: Control, now: f64) {
+        self.pending.retain(|p| p.input != c);
+        while let Some(e) =
+            self.engaged.iter().find(|e| e.via == c && self.profile.layers[e.layer].hold.contains(&c))
+        {
+            self.disengage(e.layer);
+        }
+        if let Some((_, at)) = self.waiting.take_if(|w| w.0 == c) {
+            if (now - at) * 1000.0 <= self.profile.settings.tap_ms {
+                let acts = self
+                    .decide(&self.engaged, c, |m| m.tap(c).is_some())
+                    .and_then(|(_, m)| m.tap(c))
+                    .map(|a| a.to_vec());
+                if let Some(acts) = acts {
+                    self.pulses.push((acts, now + TAP_PULSE));
+                }
             }
         }
     }
 
-    // ── Ring ────────────────────────────────────────────────────────────
-
-    /// The aim stick points (nearer or farther with the push); else the move
-    /// stick points at a fixed distance and holds or taps the move key. A
-    /// stick that an engaged layer maps (Steam's volume on the right stick)
-    /// is left to the layer. Nothing is placed while both sticks rest, so the
-    /// trackpad keeps the pointer.
-    fn steer(&mut self, ring: &Ring, frame: &InputFrame, now: f64, desired: &mut BTreeSet<String>) -> Option<Output> {
-        // Targeting: a key in holdOffKeys going down starts a hold-off; a
-        // left click or Escape ends it (the cast was confirmed or dropped).
-        for o in desired.difference(&self.pressed_out) {
-            if ring.hold_off_keys.contains(o) {
-                self.ring.hold_off_until = now + ring.hold_off_ms / 1000.0;
+    fn press(&mut self, c: Control, now: f64) {
+        // Something else pressed while a hold or a tap waits: it is a hold.
+        self.waiting = None;
+        for p in std::mem::take(&mut self.pending) {
+            if p.input == c {
+                self.pending.push(p);
+            } else {
+                self.engage(p.layer, p.input, now);
             }
         }
-        if desired.difference(&self.pressed_out).any(|o| o == "Mouse.Left" || o == "Key.Esc") {
-            self.ring.hold_off_until = 0.0;
+        if self.decide(&self.engaged, c, |m| m.tap(c).is_some()).is_some() {
+            self.waiting = Some((c, now));
         }
-        let holding_off = now < self.ring.hold_off_until;
-
-        let layer_inputs: HashSet<String> = self
-            .effective_rows()
-            .into_iter()
-            .filter(|(_, li)| li.is_some())
-            .flat_map(|(r, _)| r.inputs.into_iter().map(|i| names::split(&i).0.to_string()))
-            .collect();
-        let dz = ring.deadzone.unwrap_or(self.layout.settings.stick_deadzone);
-        let stick = |side: &Option<String>| -> Option<(f64, f64, f64)> {
-            let side = side.as_ref()?;
-            let (xn, yn) = (format!("{side}X"), format!("{side}Y"));
-            if layer_inputs.contains(&xn) || layer_inputs.contains(&yn) {
-                return None;
+        let top = self.engaged.len();
+        for i in 0..self.profile.layers.len() {
+            let l = &self.profile.layers[i];
+            if !l.activators().any(|a| a == c) {
+                continue;
             }
-            let (x, y) = (frame.axis(&xn), frame.axis(&yn));
+            if self.engaged.iter().any(|e| e.layer == i) {
+                // Pressed again: the toggle goes, unless the layer has a job
+                // for the button (another Tab in the app switcher).
+                if !l.toggle.contains(&c) {
+                    continue;
+                }
+                if !l.map.claims(c) {
+                    self.disengage(i);
+                }
+                return;
+            }
+            let eligible = match &l.within {
+                Some(h) => self.engaged.iter().any(|e| self.profile.layers[e.layer].name == *h),
+                None => top == 0,
+            };
+            if !eligible {
+                continue;
+            }
+            if l.hold.contains(&c) && l.delay_ms > 0.0 {
+                self.pending.push(Pending { layer: i, input: c, at: now });
+            } else {
+                self.engage(i, c, now);
+            }
+            return;
+        }
+    }
+
+    fn engage(&mut self, layer: usize, via: Control, now: f64) {
+        if !self.engaged.iter().any(|e| e.layer == layer) {
+            self.engaged.push(Engaged { layer, via, at: now, used: false });
+        }
+    }
+
+    /// Lets a layer go, with every layer that is in it.
+    fn disengage(&mut self, layer: usize) {
+        self.engaged.retain(|e| e.layer != layer);
+        for i in 0..self.profile.layers.len() {
+            if self.profile.layers[i].within.as_ref() == Some(&self.profile.layers[layer].name) {
+                self.pending.retain(|p| p.layer != i);
+                if self.engaged.iter().any(|e| e.layer == i) {
+                    self.disengage(i);
+                }
+            }
+        }
+    }
+
+    /// Delays that ran out.
+    fn settle(&mut self, now: f64) {
+        let due = |at: f64, ms: f64| (now - at) * 1000.0 >= ms;
+        for p in self.pending.clone() {
+            if due(p.at, self.profile.layers[p.layer].delay_ms) {
+                self.pending.retain(|q| q.layer != p.layer);
+                self.engage(p.layer, p.input, now);
+            }
+        }
+        for e in self.engaged.clone() {
+            let l = &self.profile.layers[e.layer];
+            if l.toggle.contains(&e.via) && l.cancel_ms > 0.0 && !e.used && due(e.at, l.cancel_ms) {
+                self.disengage(e.layer);
+            }
+        }
+        if self.waiting.is_some_and(|(_, at)| (now - at) * 1000.0 > self.profile.settings.tap_ms) {
+            self.waiting = None;
+        }
+        self.pulses.retain(|p| now < p.1);
+    }
+
+    /// Silences held buttons whose job the layers just changed, and lets
+    /// released ones speak again.
+    fn silence(&mut self, before: &[Engaged], held: Controls, frame: &InputFrame) {
+        let same = before.len() == self.engaged.len()
+            && before.iter().zip(&self.engaged).all(|(a, b)| a.layer == b.layer);
+        if !same {
+            for c in held.iter().filter(|c| !c.is_stick_direction()) {
+                if self.engaged.iter().any(|e| e.via == c) {
+                    continue;
+                }
+                let job = |engaged: &[Engaged]| {
+                    self.decide(engaged, c, |m| m.claims(c))
+                        .map(|(_, m)| m.press(c).to_vec())
+                        .unwrap_or_default()
+                };
+                if job(before) != job(&self.engaged) {
+                    self.suppressed.insert(c);
+                }
+            }
+        }
+        for c in self.suppressed.iter() {
+            // A trigger is let go only near its rest, not at its press point.
+            if !self.digital.has(c) && frame.amount(c).is_none_or(|v| v < 0.05) {
+                self.suppressed.remove(c);
+            }
+        }
+    }
+
+    // ── Sticks and pads ─────────────────────────────────────────────────
+
+    fn motion(
+        &self,
+        frame: &InputFrame,
+        steps: [Step; 2],
+        dt: f64,
+        pad: &mut PadState,
+    ) -> ((f64, f64), (f64, f64)) {
+        let s = &self.profile.settings;
+        let (mut mv, mut scroll) = ((0.0, 0.0), (0.0, 0.0));
+        for c in [Control::LeftStick, Control::RightStick, Control::LeftPad, Control::RightPad] {
+            let Some((_, map)) = self.claimed(c) else {
+                continue;
+            };
+            for m in map.motion(c) {
+                let xbox = match m {
+                    Motion::LeftStick => Some(0),
+                    Motion::RightStick => Some(2),
+                    _ => None,
+                };
+                let vertical = *m == Motion::ScrollVertical;
+                if matches!(c, Control::LeftStick | Control::RightStick) {
+                    let (x, y) = frame.stick(c);
+                    if let Some(i) = xbox {
+                        pad.push_stick(i, x);
+                        pad.push_stick(i + 1, y);
+                        continue;
+                    }
+                    // Past the deadzone, slow near the middle for aiming.
+                    let curve = |v: f64| {
+                        let m = ((v.abs() - s.stick_deadzone) / (1.0 - s.stick_deadzone)).max(0.0);
+                        v.signum() * m * m * dt
+                    };
+                    let (x, y) = (curve(x), curve(y));
+                    if *m == Motion::Pointer {
+                        mv = (mv.0 + x * s.stick_pointer_speed, mv.1 + y * s.stick_pointer_speed);
+                    } else {
+                        // A stick points where to go.
+                        scroll.1 -= y * s.scroll_speed;
+                        scroll.0 -= if vertical { 0.0 } else { x * s.scroll_speed };
+                    }
+                    continue;
+                }
+                let side = (c == Control::RightPad) as usize;
+                if let Some(i) = xbox {
+                    // The finger is the stick: its place on the pad is the push.
+                    if let Some(t) = frame.touches[side] {
+                        pad.push_stick(i, ((t.x - 0.5) * 2.4).clamp(-1.0, 1.0));
+                        pad.push_stick(i + 1, ((t.y - 0.5) * 2.4).clamp(-1.0, 1.0));
+                    }
+                    continue;
+                }
+                let step = steps[side];
+                if *m == Motion::Pointer {
+                    let k = s.pointer_speed * (1.0 + s.pointer_acceleration * (step.speed / 2.0).min(1.5));
+                    mv = (mv.0 + step.dx * k, mv.1 + step.dy * k);
+                } else {
+                    // A finger drags the content.
+                    let k = if s.natural_scroll { s.scroll_speed } else { -s.scroll_speed };
+                    scroll.1 += step.dy * k;
+                    scroll.0 += if vertical { 0.0 } else { step.dx * k };
+                }
+            }
+        }
+        (mv, scroll)
+    }
+
+    /// Click to move. The aim stick points (nearer or farther with the push);
+    /// else the walking stick points at a fixed distance and holds or taps
+    /// its button. A stick that an engaged layer maps is left to the layer.
+    /// Nothing is placed while both sticks rest, so a pad keeps the pointer.
+    fn walk(
+        &mut self,
+        r: &ClickToMove,
+        frame: &InputFrame,
+        now: f64,
+        wanted: &mut BTreeSet<Act>,
+    ) -> Option<Output> {
+        // A key that starts targeting pauses walking; a left click or Esc
+        // ends that (the cast was confirmed or dropped).
+        let mut new = wanted.difference(&self.held);
+        if new.clone().any(|a| r.pause_after.contains(a)) {
+            self.walk.paused_until = now + r.pause_ms / 1000.0;
+        }
+        if new.any(|a| ClickToMove::ends_pause(*a)) {
+            self.walk.paused_until = 0.0;
+        }
+        let paused = now < self.walk.paused_until;
+
+        let dz = r.deadzone.unwrap_or(self.profile.settings.stick_deadzone);
+        let taken = |c: Control| self.engaged.iter().any(|e| self.profile.layers[e.layer].map.claims(c));
+        let push = |c: Option<Control>| -> Option<(f64, f64, f64)> {
+            let (x, y) = frame.stick(c.filter(|c| !taken(*c))?);
             let m = x.hypot(y);
-            if m <= dz {
-                return None;
-            }
-            Some((x / m, y / m, ((m - dz) / (1.0 - dz)).min(1.0)))
+            (m > dz).then(|| (x / m, y / m, ((m - dz) / (1.0 - dz)).min(1.0)))
         };
-        let walk = stick(&ring.move_stick);
-        let aim = stick(&ring.aim_stick);
+        let (walk, aim) = (push(r.walk), push(r.aim));
 
-        if let (Some(key), Some(w)) = (&ring.move_key, walk) {
-            if ring.move_repeat_ms <= 0.0 {
+        if let (Some(with), Some(w)) = (r.with, walk) {
+            if r.repeat_ms <= 0.0 {
                 // Held, as PoE's Move skill wants; let go while targeting.
-                if !holding_off {
-                    desired.insert(key.clone());
+                if !paused {
+                    wanted.insert(with);
                 }
             } else {
-                // Tapped: a click re-issues the move order. Never while
+                // Tapped: a click gives the move order again. Never while
                 // aiming (it would go to the aim point) or targeting.
-                if let Some(until) = self.ring.tap_until {
+                if let Some(until) = self.walk.press_until {
                     if now < until {
-                        desired.insert(key.clone());
+                        wanted.insert(with);
                     } else {
-                        self.ring.tap_until = None;
+                        self.walk.press_until = None;
                     }
                 }
-                if self.ring.tap_until.is_none() && aim.is_none() && !holding_off {
-                    let since = (now - self.ring.last_tap) * 1000.0;
-                    let cos = (w.0 * self.ring.tap_dir.0 + w.1 * self.ring.tap_dir.1).clamp(-1.0, 1.0);
+                if self.walk.press_until.is_none() && aim.is_none() && !paused {
+                    let since = (now - self.walk.last_press) * 1000.0;
+                    let cos = (w.0 * self.walk.press_dir.0 + w.1 * self.walk.press_dir.1).clamp(-1.0, 1.0);
                     let turned = since >= 40.0 && cos.acos().to_degrees() > 20.0;
-                    if since >= ring.move_repeat_ms || turned {
-                        self.ring.tap_until = Some(now + 0.012);
-                        self.ring.last_tap = now;
-                        self.ring.tap_dir = (w.0, w.1);
-                        desired.insert(key.clone());
+                    if since >= r.repeat_ms || turned {
+                        self.walk.press_until = Some(now + 0.012);
+                        self.walk.last_press = now;
+                        self.walk.press_dir = (w.0, w.1);
+                        wanted.insert(with);
                     }
                 }
             }
-        } else if let (Some(key), Some(until)) = (&ring.move_key, self.ring.tap_until) {
+        } else if let (Some(with), Some(until)) = (r.with, self.walk.press_until) {
             // The stick let go mid-tap: finish the click.
             if now < until {
-                desired.insert(key.clone());
+                wanted.insert(with);
             } else {
-                self.ring.tap_until = None;
+                self.walk.press_until = None;
             }
         }
 
         let to = if let Some(a) = aim {
-            let r = ring.aim_min + (ring.aim_max - ring.aim_min) * a.2;
-            (a.0 * r, a.1 * r)
+            let d = r.aim_radius.0 + (r.aim_radius.1 - r.aim_radius.0) * a.2;
+            (a.0 * d, a.1 * d)
         } else if let Some(w) = walk {
-            (w.0 * ring.move_radius, w.1 * ring.move_radius)
+            (w.0 * r.radius, w.1 * r.radius)
         } else {
-            self.ring.last_place = None;
+            self.walk.last_place = None;
             return None;
         };
-        if let Some(l) = self.ring.last_place {
-            if (l.0 - to.0).abs() < 0.002 && (l.1 - to.1).abs() < 0.002 {
-                return None;
-            }
+        if self.walk.last_place.is_some_and(|l| (l.0 - to.0).abs() < 0.002 && (l.1 - to.1).abs() < 0.002) {
+            return None;
         }
-        self.ring.last_place = Some(to);
-        Some(Output::Place { cx: ring.center_x, cy: ring.center_y, dx: to.0, dy: to.1 })
+        self.walk.last_place = Some(to);
+        Some(Output::Place { cx: r.center.0, cy: r.center.1, dx: to.0, dy: to.1 })
     }
+}
 
-    // ── Layers ──────────────────────────────────────────────────────────
-
-    fn press(&mut self, input: &str, now: f64) {
-        for li in 0..self.layers.len() {
-            for ai in 0..self.layers[li].activators.len() {
-                let a = self.layers[li].activators[ai].clone();
-                if a.input != input {
-                    continue;
-                }
-                if let Some(ei) = self.engaged.iter().position(|e| e.layer == li) {
-                    if a.mode != Mode::Toggle {
-                        continue;
-                    }
-                    if a.also_fire {
-                        // Pressed again while engaged: it goes to the rows (another Tab).
-                        self.engaged[ei].at = now;
-                        return;
-                    }
-                    self.disengage(li);
-                    return;
-                }
-                let eligible = match &a.host {
-                    Some(h) => self.engaged.iter().any(|e| self.layers[e.layer].name == *h),
-                    None => self.engaged.is_empty(),
-                };
-                if !eligible {
-                    continue;
-                }
-                if a.mode == Mode::Hold && a.delay_ms > 0 {
-                    self.pending.push(Pending { layer: li, activator: ai, at: now });
-                } else {
-                    self.engage(li, ai, now, input.to_string());
-                }
-                return;
-            }
-        }
-    }
-
-    fn engage(&mut self, layer: usize, activator: usize, now: f64, via: String) {
-        if self.engaged.iter().any(|e| e.layer == layer) {
-            return;
-        }
-        self.engaged.push(Engaged { layer, activator, at: now, fired: false, via });
-    }
-
-    /// Lets a layer go, with every layer hosted by it.
-    fn disengage(&mut self, layer: usize) {
-        if !self.engaged.iter().any(|e| e.layer == layer) {
-            return;
-        }
-        self.engaged.retain(|e| e.layer != layer);
-        let name = self.layers[layer].name.clone();
-        for e in self.engaged.clone() {
-            if self.activator(e.layer, e.activator).host.as_deref() == Some(name.as_str()) {
-                self.disengage(e.layer);
-            }
-        }
-        let pend = std::mem::take(&mut self.pending);
-        self.pending = pend.into_iter().filter(|p| self.activator(p.layer, p.activator).host.as_deref() != Some(name.as_str())).collect();
-    }
-
-    /// The rows that answer now, each with the layer it came from (None: base).
-    pub fn effective_rows(&self) -> Vec<(Row, Option<usize>)> {
-        let mut result = vec![];
-        let mut claimed: HashSet<String> = HashSet::new();
-        let mut i = self.engaged.len() as isize - 1;
-        loop {
-            let (rows, li) = if i >= 0 {
-                let l = self.engaged[i as usize].layer;
-                (self.rows_of(&self.layers[l]), Some(l))
-            } else {
-                (self.base_rows(), None)
-            };
-            for row in rows {
-                let inputs: Vec<String> = row.inputs.iter().filter(|x| !claimed.contains(*x)).cloned().collect();
-                if !inputs.is_empty() {
-                    result.push((Row { target: row.target.clone(), inputs }, li));
-                }
-            }
-            if i < 0 || !self.layers[self.engaged[i as usize].layer].inherit_unmapped {
-                break;
-            }
-            claimed.extend(rows.iter().flat_map(|r| r.inputs.iter().cloned()));
-            i -= 1;
-        }
-        result
-    }
+/// Plain keys before modifiers.
+fn ups(acts: &[Act]) -> impl Iterator<Item = Output> + '_ {
+    let plain = acts.iter().filter(|a| !a.is_modifier());
+    plain.chain(acts.iter().filter(|a| a.is_modifier())).map(|a| Output::Up(*a))
 }

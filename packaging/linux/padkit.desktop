@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=padkit
+Comment=See and change what your controller does
+Exec=padkit app
+Icon=padkit
+Categories=Settings;HardwareSettings;Game;
+Keywords=controller;gamepad;steam;
+StartupWMClass=padkit

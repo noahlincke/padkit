@@ -1,0 +1,9 @@
+{
+  "note": "The game's own controller support, with the right pad as a mouse. Hold Guide for the computer; tap it for the Xbox button.",
+  "gamepad": true,
+  "map": {
+    "RightPad": "Pointer", "RightPad.Click": "LeftClick", "RightPad.Tap": "LeftClick",
+    "Guide.Tap": "Xbox.Guide"
+  },
+  "layers": ["System", "App switcher"]
+}

@@ -1,0 +1,171 @@
+[
+  {
+    "name": "Age of Empires II (2013)", "steam": 221380, "folders": ["Age2HD"], "profile": "strategy",
+    "map": {"LeftStick": "Arrows"}
+  },
+  {
+    "name": "Age of Empires II: Definitive Edition", "steam": 813780, "folders": ["AoE2DE"], "profile": "strategy",
+    "map": {"LeftStick": "Arrows"}
+  },
+  { "name": "Aion 2", "folders": ["AION2"], "profile": "mmo-hotbar" },
+  {
+    "name": "Apex Legends", "steam": 1172470, "folders": ["Apex Legends"], "exe": ["r5apex.exe", "r5apex_dx12.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Armored Core VI: Fires of Rubicon", "steam": 1888160, "folders": ["ARMORED CORE VI FIRES OF RUBICON"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Baldur's Gate 3", "steam": 1086940, "folders": ["Baldurs Gate 3"], "exe": ["bg3.exe", "bg3_dx11.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Black Myth: Wukong", "steam": 2358720, "folders": ["BlackMythWukong"], "exe": ["b1-Win64-Shipping.exe"], "profile": "gamepad-grips"
+  },
+  { "name": "Bloons TD 6", "steam": 960090, "folders": ["BloonsTD6"], "profile": "pointer" },
+  { "name": "Cities: Skylines", "steam": 255710, "folders": ["Cities_Skylines"], "profile": "strategy" },
+  {
+    "name": "Civilization V", "steam": 8930, "folders": ["Sid Meier's Civilization V"], "profile": "strategy",
+    "map": {"LeftStick": "Arrows"}
+  },
+  {
+    "name": "Civilization VI", "steam": 289070, "folders": ["Sid Meier's Civilization VI"], "profile": "strategy",
+    "map": {"LeftStick": "Arrows"}
+  },
+  { "name": "Clair Obscur: Expedition 33", "steam": 1903340, "folders": ["Expedition 33"], "profile": "gamepad-grips" },
+  {
+    "name": "Counter-Strike 2", "steam": 730, "folders": ["Counter-Strike Global Offensive"], "exe": ["cs2.exe"], "profile": "shooter",
+    "map": {"L4": "B"},
+    "note": "Counter-Strike on its usual keys: A jumps, B crouches, X reloads, Y uses, LB and RB change weapon, pressing the left stick walks quietly. The D-pad is weapons 1-4, L4 buys, L5 drops, R4 inspects, R5 is the bomb, and pressing the right stick pings."
+  },
+  { "name": "Crusader Kings III", "steam": 1158310, "folders": ["Crusader Kings III"], "profile": "strategy" },
+  {
+    "name": "Cyberpunk 2077", "steam": 1091500, "folders": ["Cyberpunk 2077"], "exe": ["Cyberpunk2077.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Dark Souls II: Scholar of the First Sin", "steam": 335300, "folders": ["Dark Souls II Scholar of the First Sin"], "profile": "gamepad-grips"
+  },
+  { "name": "Dark Souls III", "steam": 374320, "folders": ["DARK SOULS III"], "profile": "gamepad-grips" },
+  { "name": "Dark Souls: Remastered", "steam": 570940, "folders": ["DARK SOULS REMASTERED"], "profile": "gamepad-grips" },
+  { "name": "Deep Rock Galactic", "steam": 548430, "folders": ["Deep Rock Galactic"], "profile": "gamepad-grips" },
+  { "name": "Destiny 2", "steam": 1085660, "folders": ["Destiny 2"], "exe": ["destiny2.exe"], "profile": "gamepad-grips" },
+  { "name": "Diablo IV", "steam": 2344520, "folders": ["Diablo IV"], "exe": ["Diablo IV.exe"], "profile": "gamepad-grips" },
+  { "name": "Dota 2", "steam": 570, "folders": ["dota 2 beta"], "profile": "dota2" },
+  { "name": "Dragon's Dogma 2", "steam": 2054970, "folders": ["Dragons Dogma 2"], "profile": "gamepad-grips" },
+  { "name": "Elden Ring", "steam": 1245620, "folders": ["ELDEN RING"], "profile": "gamepad-grips" },
+  { "name": "Elden Ring Nightreign", "steam": 2622380, "folders": ["ELDEN RING NIGHTREIGN"], "profile": "gamepad-grips" },
+  { "name": "Enshrouded", "steam": 1203620, "folders": ["Enshrouded"], "profile": "gamepad-grips" },
+  {
+    "name": "Europa Universalis IV", "steam": 236850, "folders": ["Europa Universalis IV"], "profile": "strategy",
+    "map": {"LeftStick": "Arrows"}
+  },
+  { "name": "Fallout 4", "steam": 377160, "folders": ["Fallout 4"], "exe": ["Fallout4.exe"], "profile": "gamepad-grips" },
+  {
+    "name": "Fallout: New Vegas", "steam": 22380, "folders": ["Fallout New Vegas"], "exe": ["FalloutNV.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Final Fantasy XIV Online", "steam": 39210, "folders": ["FINAL FANTASY XIV Online"], "exe": ["ffxiv_dx11.exe"], "profile": "gamepad-grips"
+  },
+  { "name": "Frostpunk", "steam": 323190, "folders": ["Frostpunk"], "profile": "strategy" },
+  {
+    "name": "Garry's Mod", "steam": 4000, "folders": ["GarrysMod"], "profile": "shooter",
+    "map": {"L5": "C", "R5": "Z"},
+    "note": "Garry's Mod on its usual keys. Hold L4 for the spawn menu and L5 for the context menu, R4 is the flashlight, R5 undoes, LB and RB change weapon."
+  },
+  { "name": "God of War", "steam": 1593500, "folders": ["GodOfWar"], "exe": ["GoW.exe"], "profile": "gamepad-grips" },
+  {
+    "name": "God of War Ragnarök", "steam": 2322010, "folders": ["God of War Ragnarok"], "exe": ["GoWR.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Grand Theft Auto V", "steam": 271590, "folders": ["Grand Theft Auto V"], "exe": ["GTA5.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Grand Theft Auto V Enhanced", "steam": 3240220, "folders": ["Grand Theft Auto V Enhanced"], "exe": ["GTA5_Enhanced.exe"], "profile": "gamepad-grips"
+  },
+  { "name": "Grim Dawn", "steam": 219990, "folders": ["Grim Dawn"], "profile": "gamepad-grips" },
+  {
+    "name": "Guild Wars 2", "steam": 1284210, "folders": ["Guild Wars 2"], "exe": ["Gw2-64.exe"], "profile": "mmo-hotbar",
+    "map": {"LB": "F", "LS": "V", "RS": "Grave", "LeftPad": "ScrollVertical"},
+    "note": "Guild Wars 2 on its usual keys: the left stick walks, hold LT and the right stick turns. X Y A B and the D-pad are skills 1-8, RB jumps, LB interacts, pressing the left stick dodges and the right one swaps weapons. Hold R4 for 9 and 0."
+  },
+  { "name": "Hearthstone", "exe": ["Hearthstone.exe"], "profile": "pointer" },
+  {
+    "name": "Hearts of Iron IV", "steam": 394360, "folders": ["Hearts of Iron IV"], "profile": "strategy",
+    "map": {"LeftStick": "Arrows"}
+  },
+  { "name": "Helldivers 2", "steam": 553850, "folders": ["Helldivers 2"], "profile": "gamepad-grips" },
+  {
+    "name": "Hogwarts Legacy", "steam": 990080, "folders": ["Hogwarts Legacy"], "exe": ["HogwartsLegacy.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Horizon Forbidden West", "steam": 2420110, "folders": ["Horizon Forbidden West Complete Edition"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "Horizon Zero Dawn", "steam": 1151640, "folders": ["Horizon Zero Dawn"], "exe": ["HorizonZeroDawn.exe"], "profile": "gamepad-grips"
+  },
+  { "name": "Last Epoch", "steam": 899770, "folders": ["Last Epoch"], "profile": "gamepad-grips" },
+  { "name": "Lies of P", "steam": 1627720, "folders": ["Lies of P"], "profile": "gamepad-grips" },
+  { "name": "Lost Ark", "steam": 1599340, "folders": ["Lost Ark"], "profile": "gamepad-grips" },
+  { "name": "Manor Lords", "steam": 1363080, "folders": ["Manor Lords"], "profile": "strategy" },
+  { "name": "Monster Hunter Rise", "steam": 1446780, "folders": ["MonsterHunterRise"], "profile": "gamepad-grips" },
+  { "name": "Monster Hunter Wilds", "steam": 2246340, "folders": ["MonsterHunterWilds"], "profile": "gamepad-grips" },
+  { "name": "Monster Hunter: World", "steam": 582010, "folders": ["Monster Hunter World"], "profile": "gamepad-grips" },
+  { "name": "New World: Aeternum", "steam": 1063730, "folders": ["New World"], "profile": "gamepad-grips" },
+  {
+    "name": "Old School RuneScape", "steam": 1343370, "folders": ["Old School RuneScape"], "profile": "pointer",
+    "map": {"LeftStick": "Arrows"},
+    "note": "Click to play: the right stick or right pad moves the pointer, the left stick turns the camera. X right-clicks, LB and RB zoom."
+  },
+  { "name": "Oxygen Not Included", "steam": 457140, "folders": ["OxygenNotIncluded"], "profile": "strategy" },
+  { "name": "Path of Exile", "steam": 238960, "folders": ["Path of Exile"], "mac": ["com.GGG.PathOfExile"], "profile": "poe1" },
+  { "name": "Path of Exile 2", "steam": 2694490, "folders": ["Path of Exile 2"], "profile": "gamepad-grips" },
+  { "name": "Plants vs. Zombies", "steam": 3590, "folders": ["Plants Vs Zombies"], "profile": "pointer" },
+  { "name": "Project Zomboid", "steam": 108600, "folders": ["ProjectZomboid"], "profile": "gamepad-grips" },
+  {
+    "name": "Red Dead Redemption 2", "steam": 1174180, "folders": ["Red Dead Redemption 2"], "exe": ["RDR2.exe"], "profile": "gamepad-grips"
+  },
+  { "name": "Resident Evil 4", "steam": 2050650, "folders": ["RESIDENT EVIL 4  BIOHAZARD RE4"], "profile": "gamepad-grips" },
+  { "name": "RimWorld", "steam": 294100, "folders": ["RimWorld"], "profile": "strategy" },
+  {
+    "name": "RuneScape", "steam": 1343400, "folders": ["RuneScape"], "profile": "pointer",
+    "map": {"LeftStick": "Arrows"},
+    "note": "Click to play: the right stick or right pad moves the pointer, the left stick turns the camera. X right-clicks, LB and RB zoom."
+  },
+  {
+    "name": "Rust", "steam": 252490, "folders": ["Rust"], "profile": "shooter",
+    "map": {"L5": "G", "L4": "Alt", "R4": "Q", "LB": "1", "RB": "2", "DPad.Up": "3", "DPad.Right": "4", "DPad.Down": "5", "DPad.Left": "6", "R5": "F"},
+    "note": "Rust on its usual keys: A jumps, B crouches, X reloads, Y uses, the left stick sprints. LB, RB and the D-pad are the belt's six slots, View is the inventory, L5 the map, R4 crafting; hold L4 to look around."
+  },
+  { "name": "Sekiro: Shadows Die Twice", "steam": 814380, "folders": ["Sekiro"], "profile": "gamepad-grips" },
+  { "name": "StarCraft II", "exe": ["SC2_x64.exe"], "profile": "strategy", "map": {"LeftStick": "Arrows"} },
+  { "name": "Starfield", "steam": 1716740, "folders": ["Starfield"], "exe": ["Starfield.exe"], "profile": "gamepad-grips" },
+  { "name": "Stellaris", "steam": 281990, "folders": ["Stellaris"], "profile": "strategy" },
+  { "name": "Terraria", "steam": 105600, "folders": ["Terraria"], "profile": "gamepad-grips" },
+  {
+    "name": "The Elder Scrolls Online", "steam": 306130, "folders": ["Zenimax Online"], "exe": ["eso64.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "The Elder Scrolls V: Skyrim Special Edition", "steam": 489830, "folders": ["Skyrim Special Edition"], "exe": ["SkyrimSE.exe"], "profile": "gamepad-grips"
+  },
+  { "name": "The Sims 4", "steam": 1222670, "folders": ["The Sims 4"], "exe": ["TS4_x64.exe"], "profile": "strategy" },
+  {
+    "name": "The Witcher 3: Wild Hunt", "steam": 292030, "folders": ["The Witcher 3"], "exe": ["witcher3.exe"], "profile": "gamepad-grips"
+  },
+  {
+    "name": "They Are Billions", "steam": 644930, "folders": ["They Are Billions"], "profile": "strategy",
+    "map": {"LeftStick": "Arrows"}
+  },
+  { "name": "Timberborn", "steam": 1062090, "folders": ["Timberborn"], "profile": "strategy" },
+  {
+    "name": "Tom Clancy's Rainbow Six Siege", "steam": 359550, "folders": ["Tom Clancy's Rainbow Six Siege"], "profile": "gamepad-grips"
+  },
+  { "name": "Total War: THREE KINGDOMS", "steam": 779340, "folders": ["Total War THREE KINGDOMS"], "profile": "strategy" },
+  { "name": "Total War: WARHAMMER II", "steam": 594570, "folders": ["Total War WARHAMMER II"], "profile": "strategy" },
+  { "name": "Total War: WARHAMMER III", "steam": 1142710, "folders": ["Total War WARHAMMER III"], "profile": "strategy" },
+  { "name": "V Rising", "steam": 1604030, "folders": ["VRising"], "profile": "gamepad-grips" },
+  { "name": "Valheim", "steam": 892970, "folders": ["Valheim"], "profile": "gamepad-grips" },
+  { "name": "Warcraft III", "exe": ["Warcraft III.exe"], "profile": "strategy", "map": {"LeftStick": "Arrows"} },
+  { "name": "Warframe", "steam": 230410, "folders": ["Warframe"], "exe": ["Warframe.x64.exe"], "profile": "gamepad-grips" },
+  { "name": "Warhammer 40,000: Darktide", "steam": 1361210, "folders": ["Warhammer 40,000 DARKTIDE"], "profile": "gamepad-grips" },
+  { "name": "Warhammer 40,000: Space Marine 2", "steam": 2183900, "folders": ["Space Marine 2"], "profile": "gamepad-grips" },
+  { "name": "World of Warcraft", "exe": ["Wow.exe"], "mac": ["com.blizzard.worldofwarcraft"], "profile": "wow" },
+  { "name": "Yu-Gi-Oh! Master Duel", "steam": 1449850, "folders": ["Yu-Gi-Oh!  Master Duel"], "profile": "pointer" }
+]

@@ -1,0 +1,5 @@
+# Controllers SDL doesn't map yet, one SDL mapping per line, sorted by name:
+#   GUID,Name,a:b0,b:b1,...,platform:Mac OS X,
+# `padkit devices` prints the GUID, and the mapping SDL already has if there
+# is one. CONTRIBUTING.md says how to make and test a line. Consider sending
+# it to SDL too, so every SDL game gets it.

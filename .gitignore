@@ -1,2 +1,4 @@
 /target
 /vendor
+/dist
+__pycache__/

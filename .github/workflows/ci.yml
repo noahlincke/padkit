@@ -1,0 +1,123 @@
+name: ci
+on:
+  push:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: what SDL is built with
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qqy xvfb $(cat packaging/linux-build-packages.txt)
+          modinfo uinput >/dev/null 2>&1 || sudo apt-get install -qqy "linux-modules-extra-$(uname -r)" || true
+      - uses: actions/cache@v6
+        with:
+          path: vendor
+          key: sdl-linux-${{ hashFiles('scripts/fetch-sdl3.sh') }}
+      - run: scripts/fetch-sdl3.sh
+      - run: echo "LD_LIBRARY_PATH=$(echo $PWD/vendor/sdl3-linux/*)" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+      - name: open up the input devices
+        run: |
+          sudo modprobe uinput
+          sudo modprobe evdev || true
+          echo 'KERNEL=="uinput|event*|js*", MODE="0666"' | sudo tee /etc/udev/rules.d/99-test.rules
+          sudo udevadm control --reload
+          sudo chmod 666 /dev/uinput
+      - name: test
+        env: { PADKIT_TEST_UINPUT: 1, PADKIT_TEST_X11: 1 }
+        run: xvfb-run -a cargo test --locked
+      - name: a controller, the sealed agent, a keyboard
+        run: xvfb-run -a scripts/test-linux-agent.sh
+      - run: cargo build --locked --release
+      - run: scripts/prove-offline.sh --build-only
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  windows:
+    runs-on: windows-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/fetch-sdl3.ps1
+      - run: Add-Content $env:GITHUB_PATH "$PWD\vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin"
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - run: scripts/prove-offline.ps1 -BuildOnly
+      - name: install it, then ask Windows about it
+        run: |
+          $exe = "$env:LOCALAPPDATA\padkit\bin\padkit.exe"
+          # Four duplicates must trigger repair before the agent starts.
+          1..4 | ForEach-Object {
+            New-NetFirewallRule -DisplayName 'padkit: no network' -Program $exe -Direction Outbound -Action Block -Profile Any | Out-Null
+          }
+          scripts/install-windows.ps1 -NoBuild
+          if (-not (Get-Process padkit -ErrorAction SilentlyContinue)) {
+            "no logon session here for the task, so starting the agent directly"
+            Start-Process $exe 'agent' -NoNewWindow
+            Start-Sleep 2
+          }
+          & $exe status
+          & $exe verify
+          if ($LASTEXITCODE -ne 0) { throw 'not sealed' }
+          scripts/prove-offline.ps1
+          scripts/install-windows.ps1 -Uninstall
+      - name: Verify the package manager install in a custom directory
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "Player's padkit"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item target/release/padkit.exe, target/release/padkit-app.exe, vendor/sdl3/SDL3-*/x86_64-w64-mingw32/bin/SDL3.dll, packaging/icons/padkit.ico, scripts/install-windows.ps1 $dir
+          $other = Join-Path $dir 'unrelated.txt'
+          Set-Content $other 'keep'
+          Set-Content $other -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3"
+          $installer = Join-Path $dir 'install-windows.ps1'
+          & $installer -InPlace
+          $exe = Join-Path $dir 'padkit.exe'
+          if (-not (Get-Process padkit -ErrorAction SilentlyContinue)) {
+            Start-Process $exe 'agent' -NoNewWindow
+            Start-Sleep 2
+          }
+          & $exe verify
+          if ($LASTEXITCODE -ne 0) { throw 'in-place installation not sealed' }
+          & $installer -InPlace -Uninstall
+          if (-not (Get-Content $other -Stream Zone.Identifier | Select-String 'ZoneId=3')) { throw 'unrelated file unblocked' }
+          if (-not (Test-Path $installer)) { throw 'package manager files removed' }
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  macos:
+    # Costs ten times what Linux does, so only for what is about to be merged.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: scripts/fetch-sdl3.sh
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - run: scripts/prove-offline.sh --build-only
+      - name: install it where it never was, again over itself, and take it out
+        env: { PADKIT_SIGN_IDENTITY: "-" }
+        run: |
+          scripts/install-macos.sh --no-build
+          scripts/install-macos.sh --no-build
+          ~/.local/bin/padkit ping
+          scripts/install-macos.sh --uninstall
+          for f in ~/Applications/padkit.app ~/.local/bin/padkit ~/Library/LaunchAgents/org.lincke.padkit.plist; do
+            if [ -e "$f" ]; then echo "left behind: $f"; exit 1; fi
+          done
+      - run: cargo clippy --locked --all-targets -- -D warnings
