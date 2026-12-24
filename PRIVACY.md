@@ -20,7 +20,7 @@ On Windows, the firewall rules need administrator approval and apply to the inst
 
 ## Verify an installation
 
-Run `padkit status` to identify missing permissions. Run `padkit verify` to check restrictions on the running agent. On Windows, the check inspects the firewall configuration and the process policy. It cannot verify every possible route through a managed network.
+Run `padkit status` to identify missing permissions. Run `padkit verify` to check restrictions on the running agent. On Windows, the installer checks both programs for inbound and outbound block rules across all profiles. The running agent’s verification checks its own rules, the Domain, Private and Public firewall settings and its process policy. It cannot verify every possible route through a managed network.
 
 From a source checkout, use [the verification script](scripts/prove-offline.sh) or its [Windows equivalent](scripts/prove-offline.ps1) to inspect binary imports and the installed agent. The macOS and Linux script also checks dependencies for all target platforms. These checks cover specific APIs and policies. They cannot prove the absence of every possible data path.
 

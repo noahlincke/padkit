@@ -13,7 +13,7 @@ Choose the download for your computer. The version in each filename matches the 
 | System | Download | Setup |
 | --- | --- | --- |
 | macOS 13 or later, Apple silicon or Intel | `.dmg` | Drag padkit into Applications and open it there. [Grant both permissions](#mac-permissions). |
-| Windows 10 or later, x64 | `.zip` | Extract the entire archive and run `install.cmd`. The administrator prompt lets the installer add Windows Firewall rules. |
+| Windows 10 or later, x64 | `.zip` | Extract the entire archive and run `install.cmd`. Enable Windows Firewall for Domain, Private and Public networks. The administrator prompt lets the installer add blocking rules for both programs. |
 | Ubuntu or Debian, x86-64 or ARM64 | `.deb` | From your download folder, run `sudo apt install ./padkit_*.deb` with only the matching package in that folder. Open padkit from the app menu. |
 | Other Linux systems with systemd | `.tar.gz` | Extract the archive and run `./install-linux.sh` inside it. The installer uses sudo for the device rules and `uinput`. |
 

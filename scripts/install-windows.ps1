@@ -114,12 +114,19 @@ function Test-HidHideRegistered([string]$path) {
 }
 
 function Test-Firewall {
-    $n = 0
-    foreach ($r in @(Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue)) {
+    # Duplicates must never substitute for another executable or direction.
+    $covered = @{}
+    foreach ($r in @(Get-NetFirewallRule -DisplayName $rule -PolicyStore ActiveStore -ErrorAction SilentlyContinue)) {
+        if ($r.Enabled -ne 'True' -or $r.Action -ne 'Block' -or $r.Profile -ne 'Any') { continue }
         $program = ($r | Get-NetFirewallApplicationFilter).Program
-        if ($program -in $exe, $appExe -and $r.Enabled -eq 'True' -and $r.Action -eq 'Block') { $n++ }
+        $covered["$program|$($r.Direction)"] = $true
     }
-    $n -eq 4
+    foreach ($program in $exe, $appExe) {
+        foreach ($direction in 'Inbound', 'Outbound') {
+            if (-not $covered["$program|$direction"]) { return $false }
+        }
+    }
+    return $true
 }
 
 if ($Uninstall) {
@@ -151,6 +158,12 @@ if ($release) {
     $files = 'target\release\padkit.exe', 'target\release\padkit-app.exe', 'vendor\sdl3\SDL3-3.4.22\x86_64-w64-mingw32\bin\SDL3.dll', 'packaging\icons\padkit.ico' | ForEach-Object { Join-Path $repo $_ }
 }
 foreach ($f in $files) { if (-not (Test-Path -LiteralPath $f)) { throw "missing $f" } }
+
+# Check system policy before stopping an existing installation.
+$enabledProfiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -eq 'True' } | Select-Object -ExpandProperty Name)
+foreach ($profile in 'Domain', 'Private', 'Public') {
+    if ($profile -notin $enabledProfiles) { throw "Windows Firewall must be enabled for the $profile profile" }
+}
 
 # The running agent holds its program open.
 Stop-Padkit

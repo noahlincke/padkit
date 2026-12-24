@@ -61,8 +61,12 @@ jobs:
       - run: scripts/prove-offline.ps1 -BuildOnly
       - name: install it, then ask Windows about it
         run: |
-          scripts/install-windows.ps1 -NoBuild
           $exe = "$env:LOCALAPPDATA\padkit\bin\padkit.exe"
+          # Four duplicates must trigger repair before the agent starts.
+          1..4 | ForEach-Object {
+            New-NetFirewallRule -DisplayName 'padkit: no network' -Program $exe -Direction Outbound -Action Block -Profile Any | Out-Null
+          }
+          scripts/install-windows.ps1 -NoBuild
           if (-not (Get-Process padkit -ErrorAction SilentlyContinue)) {
             "no logon session here for the task, so starting the agent directly"
             Start-Process $exe 'agent' -NoNewWindow

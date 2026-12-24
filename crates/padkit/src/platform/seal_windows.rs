@@ -89,11 +89,13 @@ fn exe_of(pid: i32) -> Option<String> {
 
 const POLICY: &str = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy";
 
+fn profiles_enabled(read: impl Fn(&str) -> Option<u32>) -> bool {
+    ["DomainProfile", "StandardProfile", "PublicProfile"].into_iter().all(|p| read(p) == Some(1))
+}
+
 /// Whether the firewall is on and blocks this program both ways.
 fn firewall_blocks(exe: &str) -> bool {
-    let on = ["StandardProfile", "PublicProfile"]
-        .iter()
-        .all(|p| Reg::open(&format!(r"{POLICY}\{p}")).is_some_and(|k| k.number("EnableFirewall") == Some(1)));
+    let on = profiles_enabled(|p| Reg::open(&format!(r"{POLICY}\{p}"))?.number("EnableFirewall"));
     let rules = Reg::open(&format!(r"{POLICY}\FirewallRules")).map(|k| k.texts()).unwrap_or_default();
     on && ["Out", "In"].iter().all(|dir| rules.iter().any(|r| blocks(r, exe, dir)))
 }
@@ -178,6 +180,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn require_every_firewall_profile() {
+        assert!(profiles_enabled(|_| Some(1)));
+        for profile in ["DomainProfile", "StandardProfile", "PublicProfile"] {
+            for bad in [None, Some(0)] {
+                assert!(!profiles_enabled(|p| if p == profile { bad } else { Some(1) }));
+            }
+        }
+    }
+
+    #[test]
     fn only_a_rule_for_everything_counts() {
         let exe = r"C:\Users\me\AppData\Local\padkit\bin\padkit.exe";
         let rule = |extra: &str| {
@@ -187,6 +199,7 @@ mod tests {
         assert!(!blocks(&rule(""), exe, "In"));
         assert!(!blocks(&rule(""), r"C:\other.exe", "Out"));
         assert!(!blocks(&rule("Protocol=6|RPort=80|"), exe, "Out"));
+        assert!(!blocks(&rule("Profile=Private|"), exe, "Out"));
         assert!(!blocks(&rule("").replace("Block", "Allow"), exe, "Out"));
         assert!(!blocks(&rule("").replace("TRUE", "FALSE"), exe, "Out"));
     }

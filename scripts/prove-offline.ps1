@@ -61,12 +61,14 @@ if (-not $BuildOnly) {
     foreach ($p in $programs[0, 1]) {
         foreach ($d in 'Outbound', 'Inbound') {
             $rules = @(Get-NetFirewallApplicationFilter -Program $p -ErrorAction SilentlyContinue | Get-NetFirewallRule |
-                Where-Object { $_.Direction -eq $d -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' })
+                Where-Object { $_.Direction -eq $d -and $_.Profile -eq 'Any' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' })
             Say ($rules.Count -gt 0) "Windows Firewall blocks $(Split-Path -Leaf $p), $d"
         }
     }
-    $off = @(Get-NetFirewallProfile | Where-Object { -not $_.Enabled })
-    Say ($off.Count -eq 0) 'Windows Firewall is on'
+    $on = @(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -eq 'True' } | Select-Object -ExpandProperty Name)
+    foreach ($profile in 'Domain', 'Private', 'Public') {
+        Say ($profile -in $on) "Windows Firewall is on for $profile"
+    }
     $agent = Get-Process padkit -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($agent) {
         $m = Get-ProcessMitigation -Id $agent.Id
