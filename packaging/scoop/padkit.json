@@ -11,8 +11,8 @@
         }
     },
     "bin": "padkit.exe",
-    "post_install": "& \"$dir\\install-windows.ps1\" -InPlace",
-    "pre_uninstall": "& \"$dir\\install-windows.ps1\" -InPlace -Uninstall",
+    "post_install": "& \"$(Split-Path -Parent $dir)\\$version\\install-windows.ps1\" -InPlace",
+    "pre_uninstall": "& \"$(Split-Path -Parent $dir)\\$version\\install-windows.ps1\" -InPlace -Uninstall",
     "notes": "padkit runs at every logon. Your layout is ~\\.config\\padkit\\layout.json; 'padkit guide' explains it.",
     "checkver": "github",
     "autoupdate": {

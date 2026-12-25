@@ -14,7 +14,7 @@ cask "padkit" do
     strategy :github_latest
   end
 
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "padkit.app"
   binary "#{appdir}/padkit.app/Contents/MacOS/padkit"
