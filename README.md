@@ -2,7 +2,7 @@
 
 Use a game controller as a mouse, keyboard or gamepad on macOS, Windows and Linux. Map a button in the app, then switch games. padkit picks the layout for the app in front.
 
-[Download padkit](https://github.com/noahlincke/padkit/releases) · [Install](#install) · [Set up a Steam Controller](#steam-controller-2026) · [Edit a layout](docs/layout.md) · [Privacy](PRIVACY.md)
+[Download padkit](https://github.com/noahlincke/padkit/releases) · [Install](#install) · [Set up a Steam Controller](#steam-controller-2026) · [Edit a layout](docs/layout.md) · [Privacy](PRIVACY.md) · [Leave a tip](https://github.com/sponsors/noahlincke?frequency=one-time)
 
 ![A DualSense with each control labeled in the padkit editor](docs/images/app.png)
 
@@ -16,6 +16,23 @@ Choose the download for your computer. The version in each filename matches the 
 | Windows 10 or later, x64 | `.zip` | Extract the entire archive and run `install.cmd`. Enable Windows Firewall for Domain, Private and Public networks. The administrator prompt lets the installer add blocking rules for both programs. |
 | Ubuntu or Debian, x86-64 or ARM64 | `.deb` | From your download folder, run `sudo apt install ./padkit_*.deb` with only the matching package in that folder. Open padkit from the app menu. |
 | Other Linux systems with systemd | `.tar.gz` | Extract the archive and run `./install-linux.sh` inside it. The installer uses sudo for the device rules and `uinput`. |
+
+**Homebrew on macOS** · [View the cask](https://github.com/noahlincke/homebrew-tap/blob/main/Casks/padkit.rb)
+
+```sh
+brew install --cask noahlincke/tap/padkit
+```
+
+Open padkit from Applications and [grant both permissions](#mac-permissions).
+
+**Scoop on Windows** · [View the manifest](https://github.com/noahlincke/scoop-bucket/blob/main/bucket/padkit.json)
+
+```powershell
+scoop bucket add padkit https://github.com/noahlincke/scoop-bucket
+scoop install padkit
+```
+
+The installer registers padkit at login and requests administrator approval for the firewall rules.
 
 For source builds, follow the [build and install guide](CONTRIBUTING.md#build). To use an Xbox-compatible virtual controller, check the [platform requirements](#gamepad-output).
 
